@@ -1,0 +1,78 @@
+<div class="modal-header">
+  <h2 id="widget-create-heading" class="modal-title h5">Add Widget</h2>
+  <button
+    id="widget-create-close"
+    type="button"
+    class="btn-close"
+    aria-label="Close"
+    [disabled]="submitting()"
+    (click)="cancel()"
+  ></button>
+</div>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <div class="modal-body">
+    @if (errorMessage(); as error) {
+      <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{
+        error
+      }}</ngb-alert>
+    }
+
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" for="widget-create-title"
+          >Title <span class="text-danger">*</span></label
+        >
+        <input
+          id="widget-create-title"
+          type="text"
+          class="form-control"
+          [class.is-invalid]="isInvalid(title)"
+          formControlName="title"
+          maxlength="250"
+          placeholder="e.g. Widget Banner"
+          [attr.aria-invalid]="isInvalid(title)"
+        />
+        <div class="invalid-feedback">
+          @if (title.hasError('required')) {
+            Widget title is required.
+          } @else if (title.hasError('maxlength')) {
+            Widget title can be at most 250 characters.
+          }
+        </div>
+      </div>
+
+      <div class="col-12">
+        <div class="form-text">
+          Added to this page. The category follows the title, the heading (h1) is copied from the
+          title, and new widgets start as Active.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button
+      id="widget-create-cancel"
+      type="button"
+      class="btn btn-outline-secondary"
+      [disabled]="submitting()"
+      (click)="cancel()"
+    >
+      Cancel
+    </button>
+    <button
+      id="widget-create-submit"
+      type="submit"
+      class="btn btn-primary"
+      [disabled]="submitting()"
+    >
+      @if (submitting()) {
+        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+        Saving...
+      } @else {
+        Save
+      }
+    </button>
+  </div>
+</form>

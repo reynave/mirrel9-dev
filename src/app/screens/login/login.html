@@ -1,0 +1,85 @@
+<div class="login-page">
+  <div class="card login-card border-0 shadow-lg">
+    <div class="card-body p-4 p-md-5">
+      <div class="text-center mb-4">
+        <span class="brand-badge">M9</span>
+        <h1 class="h4 mt-3 mb-1">Mirrel9 CMS</h1>
+        <p class="text-secondary mb-0">Sign in to manage the website content.</p>
+      </div>
+
+      @if (infoMessage(); as info) {
+        <ngb-alert type="info" [dismissible]="true" (closed)="infoMessage.set(null)">{{ info }}</ngb-alert>
+      }
+
+      @if (errorMessage(); as error) {
+        <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{ error }}</ngb-alert>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="mb-3">
+          <label class="form-label" for="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            class="form-control"
+            [class.is-invalid]="isInvalid(email)"
+            formControlName="email"
+            autocomplete="username"
+            placeholder="name@example.com"
+            [attr.aria-invalid]="isInvalid(email)"
+          />
+          <div class="invalid-feedback">
+            @if (email.hasError('required')) {
+              Email is required.
+            } @else if (email.hasError('email')) {
+              Invalid email format.
+            }
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label" for="password">Password</label>
+          <div class="input-group has-validation">
+            <input
+              id="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              class="form-control"
+              [class.is-invalid]="isInvalid(password)"
+              formControlName="password"
+              autocomplete="current-password"
+              [attr.aria-invalid]="isInvalid(password)"
+            />
+            <button
+              type="button"
+              class="btn btn-outline-secondary"
+              (click)="togglePassword()"
+              [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+            >
+              {{ showPassword() ? 'Hide' : 'Show' }}
+            </button>
+            <div class="invalid-feedback">
+              @if (password.hasError('required')) {
+                Password is required.
+              }
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100 py-2" [disabled]="submitting()">
+          @if (submitting()) {
+            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            Signing in...
+          } @else {
+            Sign in
+          }
+        </button>
+      </form>
+
+      <hr class="my-4" />
+
+      <p class="small text-secondary mb-0">
+        Demo account: <code>admin&#64;mirrel9.local</code> / <code>Admin#12345</code>
+      </p>
+    </div>
+  </div>
+</div>

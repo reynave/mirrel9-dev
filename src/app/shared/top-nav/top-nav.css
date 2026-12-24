@@ -1,0 +1,21 @@
+:host {
+  display: block;
+  /*
+   * Top navigator tetap menempel di atas layar saat halaman di-scroll.
+   * `sticky` (bukan `fixed-top`) dipilih supaya navbar tetap ada di alur
+   * dokumen: konten di bawahnya tidak tertutup walaupun tinggi navbar berubah
+   * (mis. link menu wrap di layar kecil) dan tidak perlu padding pengganti di
+   * `layout.css`. `z-index` 1030 sama dengan `.fixed-top` Bootstrap, masih di
+   * bawah modal (1050+).
+   */
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+}
+
+/* Make the active menu link stand out (Bootstrap only changes its colour). */
+.navbar-nav .nav-link.active {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.35rem;
+}

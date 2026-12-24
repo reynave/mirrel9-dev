@@ -1,0 +1,23 @@
+<nav class="navbar navbar-expand bg-dark navbar-dark shadow-sm">
+  <div class="container">
+    <a class="navbar-brand fw-semibold" routerLink="/home">Mirrel9 CMS</a>
+
+    <div class="navbar-nav flex-row flex-wrap gap-1 me-auto ms-2 ms-md-3">
+      @for (item of navItems; track item.path) {
+        <a
+          class="nav-link"
+          [routerLink]="item.path"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+        >
+          {{ item.label }}
+        </a>
+      }
+    </div>
+
+    <div class="d-flex align-items-center gap-2 gap-sm-3">
+      <span class="navbar-text text-white-50 d-none d-md-inline">{{ user()?.name }}</span>
+      <a class="btn btn-outline-light btn-sm" routerLink="/logout">Logout</a>
+    </div>
+  </div>
+</nav>

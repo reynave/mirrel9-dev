@@ -1,0 +1,237 @@
+<main class="container py-2">
+  <div
+    class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3"
+  >
+    <div>
+      <h1 class="h4 mb-1">Pages</h1>
+      <p class="text-secondary mb-0 small">
+        Manage the website's static pages (the <code>pages</code> table).
+      </p>
+    </div>
+    <button id="page-add" type="button" class="btn btn-primary" (click)="openCreate()">
+      Add Page
+    </button>
+  </div>
+
+  @if (successMessage(); as message) {
+    <ngb-alert type="success" [dismissible]="true" (closed)="successMessage.set(null)">{{
+      message
+    }}</ngb-alert>
+  }
+
+  @if (errorMessage(); as error) {
+    <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{
+      error
+    }}</ngb-alert>
+  }
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white">
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-6">
+          <label class="form-label small mb-1" for="page-search">Search pages</label>
+          <input
+            id="page-search"
+            type="search"
+            class="form-control"
+            [value]="search()"
+            (input)="onSearchInput($event)"
+            (keyup.enter)="onSearchSubmit()"
+            maxlength="100"
+            placeholder="Name, slug, url, or theme"
+          />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="page-status-filter">Status</label>
+          <select
+            id="page-status-filter"
+            class="form-select"
+            [value]="statusFilter()"
+            (change)="onStatusFilterChange($event)"
+          >
+            <option value="all">All</option>
+            <option value="1">Visible</option>
+            <option value="0">Disable</option>
+            <option value="2">Unlisted</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-3 d-flex gap-2">
+          <button
+            type="button"
+            class="btn btn-outline-primary flex-grow-1"
+            (click)="onSearchSubmit()"
+          >
+            Search
+          </button>
+          <button type="button" class="btn btn-outline-secondary" (click)="resetFilters()">
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">Name</th>
+            <th scope="col">Parent</th>
+            <th scope="col">Themes</th>
+            <th scope="col" class="text-center">Posts</th>
+            <th scope="col" class="text-center">Widgets</th>
+            <th scope="col">Sort</th>
+            <th scope="col">Status</th>
+            <th scope="col">Updated</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr>
+              <td colspan="10" class="text-center py-4">
+                <span
+                  class="spinner-border spinner-border-sm text-primary me-2"
+                  role="status"
+                  aria-hidden="true"
+                ></span>
+                Loading pages...
+              </td>
+            </tr>
+          } @else {
+            @for (page of rows(); track page.id) {
+              <tr>
+                <td>{{ page.id }}</td>
+                <td>
+                  <div class="fw-semibold page-title">
+                    {{ page.name }}
+                    @if (page.landingPage === 1) {
+                      <span class="badge text-bg-info ms-1">Landing</span>
+                    }
+                    @if (page.ilock === 1) {
+                      <span class="badge text-bg-secondary ms-1">Locked</span>
+                    }
+                  </div>
+                  <div class="small text-secondary">
+                    @if (page.url) {
+                      <span>{{ page.url }}</span>
+                    } @else {
+                      <span>/{{ page.slug }}</span>
+                    }
+                  </div>
+                </td>
+
+                <td class="small">{{ parentName(page.pagesId) }}</td>
+                <td class="small page-themes">{{ page.themes || '-' }}</td>
+                <td
+                  class="small text-center page-posts-count"
+                  [class.text-secondary]="!page.postsCount"
+                >
+                  {{ page.postsCount ?? 0 }}
+                </td>
+                <td
+                  class="small text-center page-widgets-count"
+                  [class.text-secondary]="!page.widgetsCount"
+                >
+                  {{ page.widgetsCount ?? 0 }}
+                </td>
+                <td class="small">{{ page.sorting }}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="btn btn-sm p-0 border-0 status-toggle"
+                    [disabled]="page.ilock === 1 || busyId() === page.id"
+                    [title]="'Status: ' + statusLabel(page.status) + ' - click to change'"
+                    [attr.aria-label]="'Status: ' + statusLabel(page.status) + '. Click to change.'"
+                    (click)="cycleStatus(page)"
+                  >
+                    @if (busyId() === page.id) {
+                      <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                    }
+                    <span
+                      class="badge"
+                      [class.text-bg-success]="page.status === 1"
+                      [class.text-bg-secondary]="page.status === 0"
+                      [class.text-bg-warning]="page.status === 2"
+                      >{{ statusLabel(page.status) }}</span
+                    >
+                  </button>
+                </td>
+
+                <td class="small text-secondary">{{ formatDateTime(page.updateDate) }}</td>
+                <td class="text-end">
+                  @if (confirmDeleteId() === page.id) {
+                    <div class="d-inline-flex align-items-center gap-1">
+                      <span class="small text-danger me-1">Delete?</span>
+                      <button
+                        type="button"
+                        class="btn btn-danger btn-sm"
+                        [disabled]="busyId() === page.id"
+                        (click)="confirmDelete(page)"
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-outline-secondary btn-sm"
+                        (click)="cancelDelete()"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="d-inline-flex gap-1">
+                      <button
+                        type="button"
+                        class="btn btn-outline-primary btn-sm"
+                        [disabled]="page.ilock === 1 || busyId() === page.id"
+                        (click)="openEdit(page)"
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn btn-outline-danger btn-sm"
+                        [disabled]="page.ilock === 1 || busyId() === page.id"
+                        (click)="askDelete(page)"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="10" class="text-center text-secondary py-4">
+                  No pages match the current filters.
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div
+      class="card-footer bg-white d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2"
+    >
+      <span class="small text-secondary">{{ rangeLabel() }}</span>
+      @if (meta(); as info) {
+        @if (info.total > 0) {
+          <ngb-pagination
+            [collectionSize]="info.total"
+            [page]="info.page"
+            [pageSize]="info.limit"
+            [maxSize]="5"
+            [rotate]="true"
+            [ellipses]="true"
+            size="sm"
+            (pageChange)="onPageChange($event)"
+          />
+        }
+      }
+    </div>
+  </div>
+</main>

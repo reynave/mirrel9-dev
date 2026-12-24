@@ -1,0 +1,21 @@
+:host {
+  display: block;
+}
+
+.table th {
+  white-space: nowrap;
+}
+
+.page-title {
+  word-break: break-word;
+}
+
+/* 3-state status toggle: the badge itself is the button (Visible / Disable / Unlisted). */
+.status-toggle {
+  cursor: pointer;
+  line-height: 1;
+}
+
+.status-toggle:disabled {
+  cursor: not-allowed;
+}

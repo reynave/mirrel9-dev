@@ -1,0 +1,88 @@
+<div class="modal-header">
+  <h2 id="post-create-heading" class="modal-title h5">Add Post</h2>
+  <button
+    id="post-create-close"
+    type="button"
+    class="btn-close"
+    aria-label="Close"
+    [disabled]="submitting()"
+    (click)="cancel()"
+  ></button>
+</div>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <div class="modal-body">
+    @if (errorMessage(); as error) {
+      <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{
+        error
+      }}</ngb-alert>
+    }
+
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" for="post-create-title"
+          >Title <span class="text-danger">*</span></label
+        >
+        <input
+          id="post-create-title"
+          type="text"
+          class="form-control"
+          [class.is-invalid]="isInvalid(title)"
+          formControlName="title"
+          maxlength="250"
+          placeholder="e.g. Selamat Datang"
+          [attr.aria-invalid]="isInvalid(title)"
+        />
+        <div class="invalid-feedback">
+          @if (title.hasError('required')) {
+            Post title is required.
+          } @else if (title.hasError('maxlength')) {
+            Post title can be at most 250 characters.
+          }
+        </div>
+      </div>
+
+      @if (!pageLocked) {
+        <div class="col-12">
+          <label class="form-label" for="post-create-page">Page</label>
+          <select id="post-create-page" class="form-select" formControlName="pagesId">
+            <option [ngValue]="0">- No page -</option>
+            @for (option of pageOptions(); track option.id) {
+              <option [ngValue]="option.id">{{ option.name }}</option>
+            }
+          </select>
+          <div class="form-text">
+            The slug is generated from the title and new posts start as Published.
+          </div>
+        </div>
+      } @else {
+        <div class="col-12">
+          <div class="form-text">
+            Added to this page. The slug is generated from the title and new posts start as
+            Published.
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button
+      id="post-create-cancel"
+      type="button"
+      class="btn btn-outline-secondary"
+      [disabled]="submitting()"
+      (click)="cancel()"
+    >
+      Cancel
+    </button>
+    <button id="post-create-submit" type="submit" class="btn btn-primary" [disabled]="submitting()">
+      @if (submitting()) {
+        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+        Saving...
+      } @else {
+        Save
+      }
+    </button>
+  </div>
+</form>

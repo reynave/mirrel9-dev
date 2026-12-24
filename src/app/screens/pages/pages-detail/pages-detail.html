@@ -1,0 +1,518 @@
+<main class="container py-2">
+  <div
+    class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-start gap-2 mb-3"
+  >
+    <div>
+      <h1 class="h4 mb-1">Edit Page</h1>
+      @if (page(); as current) {
+        <p class="text-secondary mb-0 small">ID #{{ current.id }} &middot; {{ current.name }}</p>
+      }
+    </div>
+    <button id="page-back" type="button" class="btn btn-outline-secondary" (click)="goBack()">
+      Back
+    </button>
+  </div>
+
+  @if (errorMessage(); as error) {
+    <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{
+      error
+    }}</ngb-alert>
+  }
+
+  @if (successMessage(); as message) {
+    <ngb-alert type="success" [dismissible]="true" (closed)="successMessage.set(null)">{{
+      message
+    }}</ngb-alert>
+  }
+
+  @if (locked()) {
+    <ngb-alert type="warning" [dismissible]="false">
+      This page is locked (ilock = 1) so it cannot be changed here. Unlock it before editing.
+    </ngb-alert>
+  }
+
+  @if (!invalidId) {
+    @if (loading()) {
+      <div class="card border-0 shadow-sm">
+        <div class="card-body text-center text-secondary py-5">
+          <span
+            class="spinner-border spinner-border-sm text-primary me-2"
+            role="status"
+            aria-hidden="true"
+          ></span>
+          Loading page...
+        </div>
+      </div>
+    } @else {
+      <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-semibold">Edit Page</div>
+        <div class="card-body">
+          <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+            <div class="row g-3">
+              <div class="col-12 col-md-6">
+                <label class="form-label" for="page-name"
+                  >Name <span class="text-danger">*</span></label
+                >
+                <input
+                  id="page-name"
+                  type="text"
+                  class="form-control"
+                  [class.is-invalid]="isInvalid(name)"
+                  formControlName="name"
+                  maxlength="250"
+                  placeholder="e.g. About Us"
+                  [attr.aria-invalid]="isInvalid(name)"
+                />
+                <div class="invalid-feedback">
+                  @if (name.hasError('required')) {
+                    Page name is required.
+                  } @else if (name.hasError('maxlength')) {
+                    Page name can be at most 250 characters.
+                  }
+                </div>
+              </div>
+
+              <div class="col-12 col-md-3">
+                <label class="form-label" for="page-slug">Slug</label>
+                <input
+                  id="page-slug"
+                  type="text"
+                  class="form-control"
+                  [class.is-invalid]="isInvalid(slug)"
+                  formControlName="slug"
+                  maxlength="250"
+                  placeholder="about-us"
+                  [attr.aria-invalid]="isInvalid(slug)"
+                />
+                <div class="invalid-feedback">
+                  @if (slug.hasError('maxlength')) {
+                    Slug can be at most 250 characters.
+                  } @else if (slug.hasError('pattern')) {
+                    Slug may only contain letters, numbers, spaces, hyphens, and underscores.
+                  }
+                </div>
+                <div class="form-text">Leave blank to generate it from the name.</div>
+              </div>
+
+              <div class="col-12 col-md-3">
+                <label class="form-label" for="page-parent">Parent page</label>
+                <select id="page-parent" class="form-select" formControlName="pagesId">
+                  <option [ngValue]="0">- No parent (root) -</option>
+                  @for (option of parentOptions(); track option.id) {
+                    <option [ngValue]="option.id">{{ option.name }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="col-6 col-md-3">
+                <label class="form-label" for="page-themes">Themes</label>
+                <select id="page-themes" class="form-select" formControlName="themes">
+                  <option value="">- Default (pages.ejs) -</option>
+                  @for (option of themeChoices(); track option) {
+                    <option [value]="option">{{ option }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="col-6 col-md-2">
+                <label class="form-label" for="page-sorting">Sort order</label>
+                <input
+                  id="page-sorting"
+                  type="number"
+                  class="form-control"
+                  [class.is-invalid]="isInvalid(sorting)"
+                  formControlName="sorting"
+                  min="0"
+                  max="32767"
+                  [attr.aria-invalid]="isInvalid(sorting)"
+                />
+                <div class="invalid-feedback">
+                  @if (sorting.hasError('min')) {
+                    Sort order must be at least 0.
+                  } @else {
+                    Sort order can be at most 32767.
+                  }
+                </div>
+              </div>
+
+              <div class="col-6 col-md-3">
+                <label class="form-label" for="page-status">Status</label>
+                <select id="page-status" class="form-select" formControlName="status">
+                  <option value="1">Visible</option>
+                  <option value="0">Disable</option>
+                  <option value="2">Unlisted</option>
+                </select>
+              </div>
+
+              <div class="col-6 col-md-3">
+                <label class="form-label" for="page-landing">Landing page</label>
+                <select id="page-landing" class="form-select" formControlName="landingPage">
+                  <option value="0">No</option>
+                  <option value="1">Yes</option>
+                </select>
+              </div>
+
+              <div class="col-12 col-md-4">
+                <label class="form-label" for="page-url">URL</label>
+                <input
+                  id="page-url"
+                  type="text"
+                  class="form-control"
+                  [class.is-invalid]="isInvalid(url)"
+                  formControlName="url"
+                  maxlength="250"
+                  placeholder="about/contact"
+                  [attr.aria-invalid]="isInvalid(url)"
+                />
+                <div class="invalid-feedback">
+                  @if (url.hasError('maxlength')) {
+                    URL can be at most 250 characters.
+                  } @else if (url.hasError('pattern')) {
+                    URL may only contain letters, numbers, spaces, hyphens, underscores, and
+                    slashes.
+                  }
+                </div>
+                <div class="form-text">Leave blank to generate it from the name.</div>
+              </div>
+
+              <div class="col-12 col-md-5">
+                <label class="form-label" for="page-href">Link (href)</label>
+                <input
+                  id="page-href"
+                  type="text"
+                  class="form-control"
+                  [class.is-invalid]="isInvalid(href)"
+                  formControlName="href"
+                  maxlength="250"
+                  placeholder="https://example.com"
+                  [attr.aria-invalid]="isInvalid(href)"
+                />
+                <div class="invalid-feedback">Link can be at most 250 characters.</div>
+              </div>
+
+              <div class="col-12 col-md-3 d-flex align-items-md-center">
+                <div class="form-check mt-md-4">
+                  <input
+                    id="page-target-blank"
+                    type="checkbox"
+                    class="form-check-input"
+                    formControlName="hrefTargetBlank"
+                  />
+                  <label class="form-check-label" for="page-target-blank">
+                    Open link in a new tab
+                  </label>
+                </div>
+              </div>
+
+              <div class="col-12">
+                <hr class="my-1" />
+                <h2 class="h6 text-uppercase text-secondary mb-0">SEO</h2>
+              </div>
+
+              <div class="col-12">
+                <label class="form-label" for="page-meta-description">Description</label>
+                <input
+                  id="page-meta-description"
+                  type="text"
+                  class="form-control"
+                  [class.is-invalid]="isInvalid(metadataDescription)"
+                  formControlName="metadataDescription"
+                  maxlength="250"
+                  [attr.aria-invalid]="isInvalid(metadataDescription)"
+                />
+                <div class="invalid-feedback">Description can be at most 250 characters.</div>
+              </div>
+
+              <div class="col-12 col-md-6">
+                <label class="form-label" for="page-meta-keywords">Keywords</label>
+                <input
+                  id="page-meta-keywords"
+                  type="text"
+                  class="form-control"
+                  [class.is-invalid]="isInvalid(metadataKeywords)"
+                  formControlName="metadataKeywords"
+                  maxlength="250"
+                  [attr.aria-invalid]="isInvalid(metadataKeywords)"
+                />
+                <div class="invalid-feedback">Keywords can be at most 250 characters.</div>
+              </div>
+
+              <div class="col-12 col-md-6">
+                <label class="form-label" for="page-meta-image">Image</label>
+                <input
+                  id="page-meta-image"
+                  type="text"
+                  class="form-control"
+                  [class.is-invalid]="isInvalid(metadataImage)"
+                  formControlName="metadataImage"
+                  maxlength="250"
+                  [attr.aria-invalid]="isInvalid(metadataImage)"
+                />
+                <div class="invalid-feedback">Image can be at most 250 characters.</div>
+              </div>
+
+              <div class="col-12 d-flex flex-wrap gap-2">
+                <button
+                  id="page-submit"
+                  type="submit"
+                  class="btn btn-primary"
+                  [disabled]="submitting() || locked()"
+                >
+                  @if (submitting()) {
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    Saving...
+                  } @else {
+                    Save
+                  }
+                </button>
+                <button
+                  id="page-cancel"
+                  type="button"
+                  class="btn btn-outline-secondary"
+                  (click)="cancel()"
+                  [disabled]="submitting()"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm">
+        <div
+          class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"
+        >
+          <span class="fw-semibold">Posts on this page</span>
+          <div class="d-flex flex-wrap gap-2">
+            <button
+              id="page-posts-add"
+              type="button"
+              class="btn btn-primary btn-sm"
+              (click)="openAddPost()"
+            >
+              Add Post
+            </button>
+            <button
+              id="page-posts-reload"
+              type="button"
+              class="btn btn-outline-secondary btn-sm"
+              [disabled]="postsLoading()"
+              (click)="reloadPosts()"
+            >
+              Reload
+            </button>
+          </div>
+        </div>
+
+        @if (postsError(); as error) {
+          <div class="card-body pb-0">
+            <ngb-alert type="danger" [dismissible]="true" (closed)="postsError.set(null)">{{
+              error
+            }}</ngb-alert>
+          </div>
+        }
+
+        <div class="table-responsive">
+          <table id="page-posts-table" class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Title</th>
+                <th scope="col">Category</th>
+                <th scope="col">Sort</th>
+                <th scope="col">Status</th>
+                <th scope="col">Published</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (postsLoading()) {
+                <tr>
+                  <td colspan="6" class="text-center py-4">
+                    <span
+                      class="spinner-border spinner-border-sm text-primary me-2"
+                      role="status"
+                      aria-hidden="true"
+                    ></span>
+                    Loading posts...
+                  </td>
+                </tr>
+              } @else {
+                @for (post of posts(); track post.id) {
+                  <tr>
+                    <td>{{ post.id }}</td>
+                    <td>
+                      <div class="fw-semibold">
+                        <a [id]="'page-post-' + post.id" [routerLink]="['/posts', post.id]">{{
+                          post.title || '-'
+                        }}</a>
+                      </div>
+                      <div class="small text-secondary">/{{ post.slug }}</div>
+                    </td>
+                    <td class="small">{{ post.category || '-' }}</td>
+                    <td class="small">{{ post.sorting }}</td>
+                    <td>
+                      <span
+                        class="badge"
+                        [class.text-bg-success]="post.status === 1"
+                        [class.text-bg-secondary]="post.status === 0"
+                        >{{ postStatusLabel(post.status) }}</span
+                      >
+                    </td>
+                    <td class="small text-secondary">{{ formatDateTime(post.publishedDate) }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" class="text-center text-secondary py-4">
+                      This page has no posts yet.
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div
+          class="card-footer bg-white d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2"
+        >
+          <span class="small text-secondary">{{ postsRangeLabel() }}</span>
+          @if (postsMeta(); as info) {
+            @if (info.total > 0) {
+              <ngb-pagination
+                [collectionSize]="info.total"
+                [page]="info.page"
+                [pageSize]="info.limit"
+                [maxSize]="5"
+                [rotate]="true"
+                [ellipses]="true"
+                size="sm"
+                (pageChange)="onPostsPageChange($event)"
+              />
+            }
+          }
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm mt-4">
+        <div
+          class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"
+        >
+          <span class="fw-semibold">Widgets on this page</span>
+          <div class="d-flex flex-wrap gap-2">
+            <button
+              id="page-widgets-add"
+              type="button"
+              class="btn btn-primary btn-sm"
+              (click)="openAddWidget()"
+            >
+              Add Widget
+            </button>
+            <button
+              id="page-widgets-reload"
+              type="button"
+              class="btn btn-outline-secondary btn-sm"
+              [disabled]="widgetsLoading()"
+              (click)="reloadWidgets()"
+            >
+              Reload
+            </button>
+          </div>
+        </div>
+
+        @if (widgetsError(); as error) {
+          <div class="card-body pb-0">
+            <ngb-alert type="danger" [dismissible]="true" (closed)="widgetsError.set(null)">{{
+              error
+            }}</ngb-alert>
+          </div>
+        }
+
+        <div class="table-responsive">
+          <table id="page-widgets-table" class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Category</th>
+                <th scope="col">Title</th>
+                <th scope="col">Sort</th>
+                <th scope="col">Status</th>
+                <th scope="col">Published</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (widgetsLoading()) {
+                <tr>
+                  <td colspan="6" class="text-center py-4">
+                    <span
+                      class="spinner-border spinner-border-sm text-primary me-2"
+                      role="status"
+                      aria-hidden="true"
+                    ></span>
+                    Loading widgets...
+                  </td>
+                </tr>
+              } @else {
+                @for (widget of widgets(); track widget.id) {
+                  <tr>
+                    <td>{{ widget.id }}</td>
+                    <td class="small">{{ widget.category || '-' }}</td>
+                    <td>
+                      <div class="fw-semibold">
+                        <a
+                          [id]="'page-widget-' + widget.id"
+                          [routerLink]="['/widgets', widget.id]"
+                          >{{ widget.title || '-' }}</a
+                        >
+                      </div>
+                      @if (widget.href) {
+                        <div class="small text-secondary">{{ widget.href }}</div>
+                      }
+                    </td>
+                    <td class="small">{{ widget.sorting }}</td>
+                    <td>
+                      <span
+                        class="badge"
+                        [class.text-bg-success]="widget.status === 1"
+                        [class.text-bg-secondary]="widget.status === 0"
+                        >{{ widgetStatusLabel(widget.status) }}</span
+                      >
+                    </td>
+                    <td class="small text-secondary">{{ formatDateTime(widget.publishedDate) }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" class="text-center text-secondary py-4">
+                      This page has no widgets yet.
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div
+          class="card-footer bg-white d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2"
+        >
+          <span class="small text-secondary">{{ widgetsRangeLabel() }}</span>
+          @if (widgetsMeta(); as info) {
+            @if (info.total > 0) {
+              <ngb-pagination
+                [collectionSize]="info.total"
+                [page]="info.page"
+                [pageSize]="info.limit"
+                [maxSize]="5"
+                [rotate]="true"
+                [ellipses]="true"
+                size="sm"
+                (pageChange)="onWidgetsPageChange($event)"
+              />
+            }
+          }
+        </div>
+      </div>
+    }
+  }
+</main>

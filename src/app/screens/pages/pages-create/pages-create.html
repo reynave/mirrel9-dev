@@ -1,0 +1,99 @@
+<div class="modal-header">
+  <h2 id="pages-create-title" class="modal-title h5">Add Page</h2>
+  <button
+    id="page-create-close"
+    type="button"
+    class="btn-close"
+    aria-label="Close"
+    [disabled]="submitting()"
+    (click)="cancel()"
+  ></button>
+</div>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <div class="modal-body">
+    @if (errorMessage(); as error) {
+      <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{
+        error
+      }}</ngb-alert>
+    }
+
+    <div class="row g-3">
+      <div class="col-12">
+        <label class="form-label" for="page-create-name"
+          >Name <span class="text-danger">*</span></label
+        >
+        <input
+          id="page-create-name"
+          type="text"
+          class="form-control"
+          [class.is-invalid]="isInvalid(name)"
+          formControlName="name"
+          maxlength="250"
+          placeholder="e.g. About Us"
+          [attr.aria-invalid]="isInvalid(name)"
+        />
+        <div class="invalid-feedback">
+          @if (name.hasError('required')) {
+            Page name is required.
+          } @else if (name.hasError('maxlength')) {
+            Page name can be at most 250 characters.
+          }
+        </div>
+      </div>
+
+      <div class="col-12">
+        <label class="form-label" for="page-create-parent">Parent page</label>
+        <select id="page-create-parent" class="form-select" formControlName="pagesId">
+          <option [ngValue]="0">- No parent (root) -</option>
+          @for (option of parentOptions(); track option.id) {
+            <option [ngValue]="option.id">{{ option.name }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="col-12 col-sm-7">
+        <label class="form-label" for="page-create-themes">Themes</label>
+        <select id="page-create-themes" class="form-select" formControlName="themes">
+          <option value="">- Default (pages.ejs) -</option>
+          @for (option of themeOptions(); track option) {
+            <option [value]="option">{{ option }}</option>
+          }
+        </select>
+        <div class="form-text">
+          Template from <code>themes/view/&lt;name&gt;.ejs</code>; Default uses
+          <code>pages.ejs</code>.
+        </div>
+      </div>
+
+      <div class="col-12 col-sm-5">
+        <label class="form-label" for="page-create-status">Status</label>
+        <select id="page-create-status" class="form-select" formControlName="status">
+          <option value="1">Visible</option>
+          <option value="0">Disable</option>
+          <option value="2">Unlisted</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button
+      id="page-create-cancel"
+      type="button"
+      class="btn btn-outline-secondary"
+      [disabled]="submitting()"
+      (click)="cancel()"
+    >
+      Cancel
+    </button>
+    <button id="page-create-submit" type="submit" class="btn btn-primary" [disabled]="submitting()">
+      @if (submitting()) {
+        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+        Saving...
+      } @else {
+        Save
+      }
+    </button>
+  </div>
+</form>

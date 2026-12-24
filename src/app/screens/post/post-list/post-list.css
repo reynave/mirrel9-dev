@@ -1,0 +1,12 @@
+:host {
+  display: block;
+}
+
+.table th {
+  white-space: nowrap;
+}
+
+/* Judul post panjang tidak boleh melebarkan tabel: teks dibungkus, bukan overflow. */
+.post-title {
+  word-break: break-word;
+}

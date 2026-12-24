@@ -1,0 +1,418 @@
+<main class="container py-2">
+  <div
+    class="d-flex flex-column flex-sm-row justify-content-sm-between align-items-sm-start gap-2 mb-3"
+  >
+    <div>
+      <h1 class="h4 mb-1">{{ editing() ? 'Edit Widget' : 'Widget Detail' }}</h1>
+      @if (widget(); as current) {
+        <p class="text-secondary mb-0 small">
+          ID #{{ current.id }} &middot; {{ current.category || 'no category' }}
+        </p>
+      }
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      @if (!invalidId) {
+        <button
+          id="widget-reload"
+          type="button"
+          class="btn btn-outline-secondary"
+          [disabled]="loading() || submitting()"
+          (click)="reload()"
+        >
+          Reload
+        </button>
+      }
+      <button id="widget-back" type="button" class="btn btn-outline-secondary" (click)="goBack()">
+        Back
+      </button>
+    </div>
+  </div>
+
+  @if (errorMessage(); as error) {
+    <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{
+      error
+    }}</ngb-alert>
+  }
+
+  @if (savedMessage(); as message) {
+    <ngb-alert
+      id="widget-saved"
+      type="success"
+      [dismissible]="true"
+      (closed)="savedMessage.set(null)"
+      >{{ message }}</ngb-alert
+    >
+  }
+
+  @if (!invalidId) {
+    @if (loading()) {
+      <div class="card border-0 shadow-sm">
+        <div class="card-body text-center text-secondary py-5">
+          <span
+            class="spinner-border spinner-border-sm text-primary me-2"
+            role="status"
+            aria-hidden="true"
+          ></span>
+          Loading widget...
+        </div>
+      </div>
+    } @else if (widget(); as current) {
+      <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
+          <span class="fw-semibold">{{ current.title || 'Untitled widget' }}</span>
+          <span
+            id="widget-status"
+            class="badge"
+            [class.text-bg-success]="current.status === 1"
+            [class.text-bg-secondary]="current.status === 0"
+            >{{ widgetStatusLabel(current.status) }}</span
+          >
+          @if (current.category) {
+            <span id="widget-category-badge" class="badge text-bg-light border">{{
+              current.category
+            }}</span>
+          }
+          @if (!editing()) {
+            <button
+              id="widget-edit"
+              type="button"
+              class="btn btn-sm btn-primary ms-auto"
+              [disabled]="loading() || submitting()"
+              (click)="edit()"
+            >
+              Edit
+            </button>
+          }
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-12 col-md-6">
+              <div class="small text-secondary">Page</div>
+              <div>
+                @if (current.pagesId; as pagesId) {
+                  <a id="widget-page-link" [routerLink]="['/pages', pagesId, 'edit']"
+                    >#{{ pagesId }}
+                    @if (current.pageSlug) {
+                      &middot; /{{ current.pageSlug }}
+                    }
+                  </a>
+                } @else {
+                  <span id="widget-global" class="text-secondary">Global widget</span>
+                }
+              </div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="small text-secondary">Link (href)</div>
+              <div id="widget-href-current" class="text-break">{{ current.href || '-' }}</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="small text-secondary">Sort order</div>
+              <div id="widget-sorting">{{ current.sorting }}</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="small text-secondary">Published</div>
+              <div id="widget-published">{{ formatDateTime(current.publishedDate) }}</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="small text-secondary">Image</div>
+              <div id="widget-img-current" class="text-break">{{ current.img || '-' }}</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="small text-secondary">Category</div>
+              <div id="widget-category-current" class="text-break">
+                {{ current.category || '-' }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      @if (editing()) {
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-header bg-white fw-semibold">Widget fields</div>
+          <div class="card-body">
+            <form id="widget-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+              <div class="row g-3">
+                <div class="col-12 col-md-6">
+                  <label class="form-label" for="widget-category"
+                    >Category <span class="text-danger">*</span></label
+                  >
+                  <input
+                    id="widget-category"
+                    type="text"
+                    class="form-control"
+                    [class.is-invalid]="isInvalid(category)"
+                    formControlName="category"
+                    maxlength="250"
+                    placeholder="e.g. pagesWidgets"
+                    [attr.aria-invalid]="isInvalid(category)"
+                  />
+                  <div class="invalid-feedback">
+                    @if (category.hasError('required')) {
+                      Widget category is required.
+                    } @else if (category.hasError('maxlength')) {
+                      Widget category can be at most 250 characters.
+                    }
+                  </div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label" for="widget-title">Title</label>
+                  <input
+                    id="widget-title"
+                    type="text"
+                    class="form-control"
+                    [class.is-invalid]="isInvalid(title)"
+                    formControlName="title"
+                    maxlength="250"
+                    placeholder="e.g. Widget Banner"
+                    [attr.aria-invalid]="isInvalid(title)"
+                  />
+                  <div class="invalid-feedback">Title can be at most 250 characters.</div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label" for="widget-href">Link (href)</label>
+                  <input
+                    id="widget-href"
+                    type="text"
+                    class="form-control"
+                    [class.is-invalid]="isInvalid(href)"
+                    formControlName="href"
+                    maxlength="250"
+                    placeholder="https://example.com"
+                    [attr.aria-invalid]="isInvalid(href)"
+                  />
+                  <div class="invalid-feedback">Link can be at most 250 characters.</div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label" for="widget-img">Image</label>
+                  <input
+                    id="widget-img"
+                    type="text"
+                    class="form-control"
+                    formControlName="img"
+                    placeholder="/upload/foto.jpg"
+                  />
+                  <div class="form-text">Image path or URL of the widget.</div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label" for="widget-published-date">Published date</label>
+                  <div class="input-group">
+                    <input
+                      id="widget-published-date"
+                      type="text"
+                      class="form-control"
+                      formControlName="publishedDate"
+                      ngbDatepicker
+                      #publishedDatepicker="ngbDatepicker"
+                      container="body"
+                      placeholder="yyyy-mm-dd"
+                      autocomplete="off"
+                    />
+                    <button
+                      id="widget-published-toggle"
+                      type="button"
+                      class="btn btn-outline-secondary"
+                      aria-label="Open calendar"
+                      (click)="publishedDatepicker.toggle()"
+                    >
+                      &#128197;
+                    </button>
+                  </div>
+                  <div class="form-text">
+                    Format yyyy-mm-dd. Leave the date empty to keep the stored date and time.
+                  </div>
+                </div>
+
+                <div class="col-12 col-md-3">
+                  <label class="form-label" for="widget-published-time">Published time</label>
+                  <input
+                    id="widget-published-time"
+                    type="time"
+                    step="1"
+                    class="form-control"
+                    formControlName="publishedTime"
+                  />
+                  <div class="form-text">Server local time (HH:mm:ss).</div>
+                </div>
+
+                <div class="col-12">
+                  <div class="border-top pt-3">
+                    <div class="fw-semibold mb-2">Headings</div>
+                    <div class="row g-3">
+                      @for (field of headingFields; track field) {
+                        <div class="col-12 col-md-6">
+                          <label class="form-label" [for]="'widget-' + field">{{
+                            field.toUpperCase()
+                          }}</label>
+                          <input
+                            [id]="'widget-' + field"
+                            type="text"
+                            class="form-control"
+                            [formControlName]="field"
+                            maxlength="250"
+                          />
+                        </div>
+                      }
+                    </div>
+                  </div>
+                </div>
+
+                <div class="col-12">
+                  <div>
+                    <label class="form-label" for="widget-content">Content</label>
+                  </div>
+                  <div class="widget-editor-wrap">
+                    <quill-editor
+                      id="widget-content"
+                      class="widget-editor"
+                      formControlName="content"
+                      theme="snow"
+                      [modules]="quillModules"
+                      [formats]="quillFormats"
+                      placeholder="Write the widget content..."
+                      defaultEmptyValue=""
+                      (onEditorCreated)="onEditorCreated($event)"
+                    ></quill-editor>
+                  </div>
+                  <div class="form-text">
+                    Rich text editor (Quill). Paste an image (Ctrl+V) to upload it to
+                    <code>/upload/clipboard/</code>; the image button asks for a URL instead. Server
+                    cleans the HTML before saving; the Content preview below shows the saved result.
+                  </div>
+                  @if (uploadingImages()) {
+                    <div
+                      id="widget-upload-status"
+                      class="d-flex align-items-center gap-2 small text-secondary mt-2"
+                      role="status"
+                    >
+                      <span
+                        class="spinner-border spinner-border-sm text-primary"
+                        aria-hidden="true"
+                      ></span>
+                      Uploading clipboard image...
+                    </div>
+                  } @else if (uploadMessage(); as message) {
+                    <div id="widget-upload-status" class="small text-success mt-2">
+                      {{ message }}
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <div class="widget-actions">
+                <div class="container d-flex flex-wrap gap-2 justify-content-end">
+                  <span class="text-secondary small align-self-center me-auto">
+                    Press <kbd>Ctrl</kbd> + <kbd>S</kbd> to save
+                  </span>
+                  <button
+                    id="widget-save"
+                    type="submit"
+                    class="btn btn-primary"
+                    [disabled]="submitting()"
+                    title="Save (Ctrl + S)"
+                    aria-keyshortcuts="Control+S Meta+S"
+                  >
+                    @if (submitting()) {
+                      <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                      Saving...
+                    } @else {
+                      Save
+                    }
+                  </button>
+                  <button
+                    id="widget-reset"
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    [disabled]="submitting()"
+                    (click)="reset()"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    id="widget-cancel"
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    [disabled]="submitting()"
+                    (click)="cancel()"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      }
+
+      @if (headings().length > 0) {
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-header bg-white fw-semibold">Headings preview</div>
+          <div class="table-responsive">
+            <table id="widget-headings" class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th scope="col">Field</th>
+                  <th scope="col">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of headings(); track item.field) {
+                  <tr>
+                    <td class="small text-secondary text-uppercase">{{ item.field }}</td>
+                    <td>{{ item.value }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-semibold">Content preview</div>
+        <div class="card-body">
+          @if (hasContent()) {
+            <div
+              id="widget-content-preview"
+              class="widget-content"
+              [innerHTML]="current.content"
+            ></div>
+          } @else {
+            <p class="text-secondary mb-0">This widget has no content yet.</p>
+          }
+        </div>
+      </div>
+
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold">Record</div>
+        <div class="card-body">
+          <div class="row g-3 small">
+            <div class="col-12 col-md-6">
+              <div class="text-secondary">Created</div>
+              <div>
+                {{ formatDateTime(current.inputDate) }}
+                <span class="text-secondary">&middot; user #{{ current.inputBy }}</span>
+              </div>
+            </div>
+            <div class="col-12 col-md-6">
+              <div class="text-secondary">Last modified</div>
+              <div>
+                {{ formatDateTime(current.updateDate) }}
+                <span class="text-secondary">&middot; user #{{ current.updateBy }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  }
+
+  <!-- Ruang kosong supaya kartu terakhir tidak tertutup bar aksi mode edit (fixed). -->
+  @if (editing()) {
+    <div class="widget-actions-spacer" aria-hidden="true"></div>
+  }
+</main>

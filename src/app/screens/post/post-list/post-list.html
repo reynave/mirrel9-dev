@@ -1,0 +1,175 @@
+<main class="container py-2">
+  <div
+    class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3"
+  >
+    <div>
+      <h1 class="h4 mb-1">Posts</h1>
+      <p class="text-secondary mb-0 small">
+        All posts from every page (the <code>post</code> table). Click a title to open the post
+        detail.
+      </p>
+    </div>
+    <button id="post-add" type="button" class="btn btn-primary" (click)="openCreate()">
+      Add Post
+    </button>
+  </div>
+
+  @if (successMessage(); as message) {
+    <ngb-alert type="success" [dismissible]="true" (closed)="successMessage.set(null)">{{
+      message
+    }}</ngb-alert>
+  }
+
+  @if (errorMessage(); as error) {
+    <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{
+      error
+    }}</ngb-alert>
+  }
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white">
+      <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-6">
+          <label class="form-label small mb-1" for="post-search">Search posts</label>
+          <input
+            id="post-search"
+            type="search"
+            class="form-control"
+            [value]="search()"
+            (input)="onSearchInput($event)"
+            (keyup.enter)="onSearchSubmit()"
+            maxlength="100"
+            placeholder="Title or slug"
+          />
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="post-status-filter">Status</label>
+          <select
+            id="post-status-filter"
+            class="form-select"
+            [value]="statusFilter()"
+            (change)="onStatusFilterChange($event)"
+          >
+            <option value="all">All</option>
+            <option value="1">Published</option>
+            <option value="0">Draft</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-3 d-flex gap-2">
+          <button
+            type="button"
+            class="btn btn-outline-primary flex-grow-1"
+            (click)="onSearchSubmit()"
+          >
+            Search
+          </button>
+          <button type="button" class="btn btn-outline-secondary" (click)="resetFilters()">
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table id="post-list-table" class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">Title</th>
+            <th scope="col">Category</th>
+            <th scope="col">Page</th>
+            <th scope="col">Sort</th>
+            <th scope="col">Status</th>
+            <th scope="col">Published</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr>
+              <td colspan="8" class="text-center py-4">
+                <span
+                  class="spinner-border spinner-border-sm text-primary me-2"
+                  role="status"
+                  aria-hidden="true"
+                ></span>
+                Loading posts...
+              </td>
+            </tr>
+          } @else {
+            @for (post of rows(); track post.id) {
+              <tr>
+                <td>{{ post.id }}</td>
+                <td>
+                  <div class="fw-semibold post-title">
+                    <a [id]="'post-' + post.id" [routerLink]="['/posts', post.id]">{{
+                      post.title || '(no title)'
+                    }}</a>
+                  </div>
+                  <div class="small text-secondary">{{ canonicalPath(post) }}</div>
+                </td>
+                <td class="small">{{ post.category || '-' }}</td>
+                <td class="small">
+                  @if (post.pagesId > 0) {
+                    <a
+                      [id]="'post-page-' + post.id"
+                      [routerLink]="['/pages', post.pagesId, 'edit']"
+                      >{{ post.pageSlug || '#' + post.pagesId }}</a
+                    >
+                  } @else {
+                    <span class="text-secondary">-</span>
+                  }
+                </td>
+                <td class="small">{{ post.sorting }}</td>
+                <td>
+                  <span
+                    class="badge"
+                    [class.text-bg-success]="post.status === 1"
+                    [class.text-bg-secondary]="post.status === 0"
+                    >{{ postStatusLabel(post.status) }}</span
+                  >
+                </td>
+                <td class="small text-secondary">{{ formatDateTime(post.publishedDate) }}</td>
+                <td class="text-end">
+                  <a
+                    class="btn btn-outline-primary btn-sm"
+                    [id]="'post-open-' + post.id"
+                    [routerLink]="['/posts', post.id]"
+                  >
+                    Open
+                  </a>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="text-center text-secondary py-4">
+                  No posts match the current filters.
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div
+      class="card-footer bg-white d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2"
+    >
+      <span class="small text-secondary">{{ rangeLabel() }}</span>
+      @if (meta(); as info) {
+        @if (info.total > 0) {
+          <ngb-pagination
+            [collectionSize]="info.total"
+            [page]="info.page"
+            [pageSize]="info.limit"
+            [maxSize]="5"
+            [rotate]="true"
+            [ellipses]="true"
+            size="sm"
+            (pageChange)="onPageChange($event)"
+          />
+        }
+      }
+    </div>
+  </div>
+</main>
