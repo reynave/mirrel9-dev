@@ -68,6 +68,8 @@ export class Login {
     try {
       const { email, password } = this.form.getRawValue();
       await firstValueFrom(this.auth.login({ email: email.trim(), password }));
+      // Best-effort: turn the JWT into the EJS website session (cookie mirrel9.sid).
+      this.auth.saveWebsiteSession();
       await this.router.navigateByUrl(this.redirectTarget());
     } catch (error) {
       this.errorMessage.set(apiErrorMessage(error, 'Login failed, please try again.'));

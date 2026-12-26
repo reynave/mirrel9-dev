@@ -1,15 +1,23 @@
 <!--
   Preview website (server Express di folder `../server`, dev: http://localhost:3000) yang
-  memenuhi sisa layar di bawah top navigator. `allow` + `allowfullscreen` membuka fitur
-  iframe (fullscreen, clipboard) untuk konten lintas origin; server wajib mengizinkan
-  pembingkaian lewat header `Content-Security-Policy: frame-ancestors ...`
-  (lihat `server/server.js`) karena `X-Frame-Options: SAMEORIGIN` bawaan helmet memblokir
-  origin CMS ini (dev: http://localhost:4200).
+  memenuhi sisa layar di bawah top navigator. `src` di-bind ke `siteUrl()` yang berasal dari
+  `SitePreviewService.url()` (default `environment.siteUrl`), jadi reload/permintaan preview
+  selalu memakai URL yang sama. Navigasi di dalam iframe dilaporkan website lewat
+  `postMessage` (server/public/assets/js/preview-bridge.js) dan dibaca Home untuk mengisi
+  `SitePreviewService.currentUrl()` yang ditampilkan top navigator sebagai `URL: ...`;
+  `(load)="onFrameLoad()"` meminta ulang URL itu bila laporan pertama terlewat.
+  `allow` + `allowfullscreen` membuka fitur iframe (fullscreen, clipboard) untuk konten lintas
+  origin; server wajib mengizinkan pembingkaian lewat header
+  `Content-Security-Policy: frame-ancestors ...` (lihat `server/server.js`) karena
+  `X-Frame-Options: SAMEORIGIN` bawaan helmet memblokir origin CMS ini (dev:
+  http://localhost:4200).
 -->
 <iframe
+  #siteFrame
   class="site-frame"
   title="Website preview"
-  src="http://localhost:3000/"
+  [src]="siteUrl()"
+  (load)="onFrameLoad()"
   allow="fullscreen; clipboard-write"
   allowfullscreen
 ></iframe>

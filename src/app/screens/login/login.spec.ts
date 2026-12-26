@@ -109,5 +109,11 @@ describe('Login', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/home'));
 
     expect(JSON.parse(localStorage.getItem('mirrel9.cms.session') ?? '{}').token).toBe('jwt-token');
+
+    // Best-effort bridge to the EJS website session (cookie mirrel9.sid).
+    const sessionReq = httpMock.expectOne(`${environment.apiUrl}/auth/session`);
+    expect(sessionReq.request.method).toBe('POST');
+    expect(sessionReq.request.withCredentials).toBe(true);
+    sessionReq.flush({ success: true, message: 'Website session stored', data: null });
   });
 });

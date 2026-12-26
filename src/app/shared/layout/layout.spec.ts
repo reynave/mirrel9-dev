@@ -69,9 +69,7 @@ describe('Layout', () => {
     const root = await render(harness, '/home');
 
     expect(root.querySelector('app-top-nav')).toBeTruthy();
-    expect(root.querySelector('app-top-nav .navbar-brand')?.textContent?.trim()).toBe(
-      'Mirrel9 CMS',
-    );
+    expect(root.querySelector('app-top-nav .navbar-brand')?.textContent?.trim()).toBe('Mirrel9');
     expect(root.textContent).toContain('home screen');
   });
 

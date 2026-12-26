@@ -29,6 +29,8 @@ export class Logout implements OnInit {
     } catch {
       // The token may already be expired; the local session must still be cleared.
     } finally {
+      // Best-effort: also clear the EJS website session (cookie mirrel9.sid).
+      await firstValueFrom(this.auth.clearWebsiteSession());
       this.auth.clearSession();
       this.message.set('You have logged out. Redirecting to the login page...');
       await this.router.navigate(['/login'], { queryParams: { loggedOut: '1' } });

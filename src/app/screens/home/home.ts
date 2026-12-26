@@ -1,15 +1,25 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
   OnInit,
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorMessage, isUnauthorizedError } from '../../core/helpers/api-error';
 import { UserRole } from '../../core/models/auth.model';
 import { AuthService } from '../../core/services/auth.service';
+import {
+  PREVIEW_URL_REQUEST_MESSAGE,
+  SitePreviewService,
+  readPreviewUrlMessage,
+  resolvePreviewOrigin,
+} from '../../core/services/site-preview.service';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Administrator',
@@ -35,10 +45,27 @@ interface ModuleCard {
 })
 export class Home implements OnInit {
   private readonly auth = inject(AuthService);
+  private readonly preview = inject(SitePreviewService);
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly destroyRef = inject(DestroyRef);
+
+  /** `<iframe>` preview website (template ref `#siteFrame`). */
+  private readonly siteFrame = viewChild<ElementRef<HTMLIFrameElement>>('siteFrame');
 
   protected readonly user = this.auth.user;
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
+
+  /**
+   * URL website untuk `<iframe>` preview. Nilainya datang dari
+   * `SitePreviewService.url()` (sama dengan yang ditampilkan top navigator) dan
+   * harus lewat `bypassSecurityTrustResourceUrl()`: binding `[src]` pada
+   * <iframe> masuk konteks `SecurityContext.RESOURCE_URL` sehingga Angular
+   * menolak URL biasa.
+   */
+  protected readonly siteUrl = computed(() =>
+    this.sanitizer.bypassSecurityTrustResourceUrl(this.preview.url()),
+  );
 
   protected readonly initials = computed(() => {
     const name = this.auth.user()?.name?.trim();
@@ -82,8 +109,37 @@ export class Home implements OnInit {
     },
   ];
 
+  /**
+   * Terima URL halaman yang dilaporkan isi iframe lewat `postMessage` (lihat
+   * `server/public/assets/js/preview-bridge.js`). Hanya pesan dari origin website
+   * preview (`event.origin`) dan dari iframe layar ini (`event.source`) yang dipakai,
+   * supaya frame/halaman lain tidak bisa memalsukan URL di top navigator.
+   */
+  private readonly onPreviewMessage = (event: MessageEvent): void => {
+    if (event.origin !== resolvePreviewOrigin()) return;
+
+    const frameWindow = this.siteFrame()?.nativeElement.contentWindow;
+    if (!frameWindow || event.source !== frameWindow) return;
+
+    const url = readPreviewUrlMessage(event.data);
+    if (url) this.preview.reportUrl(url);
+  };
+
   ngOnInit(): void {
     void this.loadProfile();
+
+    // Iframe akan memuat ulang `url()` dari awal, jadi laporan URL sebelumnya basi.
+    this.preview.reportUrl(null);
+    window.addEventListener('message', this.onPreviewMessage);
+    this.destroyRef.onDestroy(() => window.removeEventListener('message', this.onPreviewMessage));
+  }
+
+  /** Minta website mengirim URL halaman aktifnya begitu iframe selesai dimuat. */
+  protected onFrameLoad(): void {
+    this.siteFrame()?.nativeElement.contentWindow?.postMessage(
+      { type: PREVIEW_URL_REQUEST_MESSAGE },
+      resolvePreviewOrigin(),
+    );
   }
 
   /**

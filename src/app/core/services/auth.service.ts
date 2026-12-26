@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, finalize, map, tap } from 'rxjs';
+import { Observable, catchError, finalize, map, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, AuthPayload, LoginRequest, User } from '../models/auth.model';
 
@@ -61,6 +61,33 @@ export class AuthService {
     return this.http.post<ApiResponse<null>>(`${this.authUrl}/logout`, {}).pipe(
       finalize(() => this.clearSession()),
     );
+  }
+
+  /**
+   * POST /api/v1/auth/session (Bearer token + `withCredentials: true`)
+   *
+   * Single bridge to the EJS website: the server turns this JWT into
+   * `req.session.user` and returns the `mirrel9.sid` cookie, so the website navbar
+   * shows the signed-in user. Fire-and-forget: never fails the CMS login.
+   */
+  saveWebsiteSession(): void {
+    this.http
+      .post<ApiResponse<unknown>>(`${this.authUrl}/session`, {}, { withCredentials: true })
+      .pipe(catchError(() => of(null)))
+      .subscribe();
+  }
+
+  /**
+   * DELETE /api/v1/auth/session (`withCredentials: true`)
+   *
+   * Clears the EJS website session + `mirrel9.sid` cookie (called by the logout
+   * screen). Errors are swallowed so the CMS logout still completes when the
+   * website API is unreachable or the token has already expired.
+   */
+  clearWebsiteSession(): Observable<unknown> {
+    return this.http
+      .delete<ApiResponse<null>>(`${this.authUrl}/session`, { withCredentials: true })
+      .pipe(catchError(() => of(null)));
   }
 
   /** Clears the local session (token + user) without calling the server. */

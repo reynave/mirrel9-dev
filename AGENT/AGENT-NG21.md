@@ -61,8 +61,9 @@ API server (from `../server/`): `npm run dev` (requires MySQL as configured in `
 ```
 src/
   environments/
-    environment.ts               # production: apiUrl '/api/v1'
-    environment.development.ts   # development: apiUrl 'http://localhost:3000/api/v1'
+    environment.ts               # production: apiUrl '/api/v1', siteUrl '/'
+    environment.development.ts   # development: apiUrl 'http://localhost:3000/api/v1',
+                                 #              siteUrl 'http://localhost:3000/'
   index.html                     # <base href="/">, title "Mirrel9 CMS", lang="id"
   styles.css                     # global styles (Bootstrap CSS is loaded via angular.json)
   app/
@@ -75,7 +76,8 @@ src/
       models/post.model.ts       # Post, PostListQuery/Response/Result (relasi post.pagesId = pages.id)
       models/widget.model.ts     # Widget, WidgetListQuery/Response/Result (relasi widget.pagesId = pages.id)
       models/upload.model.ts     # ClipboardUploadRequest, ClipboardUpload (editor uploads)
-      services/auth.service.ts   # login/fetchProfile/logout + session signals
+      services/auth.service.ts   # login/fetchProfile/logout + saveWebsiteSession/clearWebsiteSession + session signals
+      services/site-preview.service.ts # preview URL signals: `url` (src iframe Home) + `currentUrl` (laporan postMessage) -> `URL: ...` di top-nav
       services/page.service.ts   # /pages CRUD + /pages/:id/posts + /pages/:id/widgets + /themes
       services/post.service.ts   # /posts (list/create) + /posts/:id (detail/update post)
       services/widget.service.ts # /widgets/:id (detail/update widget untuk layar edit)
@@ -90,11 +92,13 @@ src/
       layout/    layout.ts | layout.html | layout.css | layout.spec.ts
                  # authenticated shell: <app-top-nav /> + <router-outlet />
       top-nav/   top-nav.ts | top-nav.html | top-nav.css | top-nav.spec.ts
-                 # global top navigator (brand, module links, user, logout), sticky at the top
+                 # global top navigator (brand, module links, URL preview website while on
+                 # `/home`, user, logout), sticky at the top
     screens/
       login/   login.ts  | login.html  | login.css  | login.spec.ts
       home/    home.ts   | home.html   | home.css   | home.spec.ts
-               # Home = full-screen <iframe> preview of the website (`http://localhost:3000`);
+               # Home = full-screen <iframe> preview of the website (`src` dari
+               # `SitePreviewService`, default `environment.siteUrl`; dev `http://localhost:3000`);
                # framing needs `frame-ancestors` from the server (see section 10)
       pages/   pages.ts  | pages.html  | pages.css  | pages.spec.ts
                # list screen (table + filters + status toggle + delete + Add Page modal)
@@ -127,7 +131,7 @@ src/
                             | widget-detail.spec.ts
                # widget edit form screen (route `/widgets/:id`, Quill `content`), opened from
                # the widget title in the Pages edit table
-      logout/  logout.ts | logout.html | logout.css
+      logout/  logout.ts | logout.html | logout.css | logout.spec.ts
 ```
 
 Placement rules: cross-screen code goes in `src/app/core/`; reusable shell/navigation components go
@@ -200,6 +204,11 @@ feature.
   - `POST /auth/register` body `{ name, email, password }` → same payload shape
   - `GET /auth/me` (Bearer) → `data: user`
   - `POST /auth/logout` (Bearer) → `data: null` (stateless JWT; logout = delete the token on the client)
+  - `POST /auth/session` (Bearer, `withCredentials: true`) → `data: { user, sessionId }`; stores the
+    EJS website session (`req.session.user`) and returns the `mirrel9.sid` cookie. This is the only
+    bridge between the CMS JWT and the Express website (`../server`); the website has no login form
+  - `DELETE /auth/session` (`withCredentials: true`, no token needed) → clears the website session +
+    `mirrel9.sid` cookie (called by the `Logout` screen)
 - `user` shape: `{ id, name, email, role: 'admin' | 'editor' | 'user', created_at, updated_at }`.
 - `created_at`/`updated_at` are returned by MySQL as `"YYYY-MM-DD HH:mm:ss"` (not ISO 8601);
   normalize by replacing the space with `T` before `new Date()` — see `Home.formatDateTime()` for an
@@ -429,11 +438,17 @@ ariaLabelledBy: 'post-create-heading' })`) like `Add Page`; there is no `/posts/
     and validated when read (corrupted data is ignored);
   - `login()` stores the session, `fetchProfile()` (GET `/auth/me`) refreshes the user, `logout()`
     calls the API and then `finalize` → `clearSession()`, and `clearSession()` can also be called
-    manually.
+    manually;
+  - `saveWebsiteSession()` (`POST /auth/session`, `withCredentials: true`, fire-and-forget, errors
+    swallowed) is called by `Login` right after a successful `login()`; `clearWebsiteSession()`
+    (`DELETE /auth/session`, `withCredentials: true`, errors swallowed) is awaited by `Logout`
+    before navigating. Both only keep the EJS website (`../server`, `req.session.user` +
+    cookie `mirrel9.sid`) in sync: a failure there never breaks the CMS login/logout.
 - `authInterceptor` (`core/interceptors/auth.interceptor.ts`):
   - attaches `Authorization: Bearer <token>` to requests whose URL starts with `environment.apiUrl`
     (except `/auth/login`);
-  - on **401** responses other than login/logout → `clearSession()` + redirect to `/login?expired=1`.
+  - on **401** responses other than login/logout/`/auth/session` → `clearSession()` + redirect to
+    `/login?expired=1` (the website session bridge must not log the user out of the CMS).
 - Guards:
   - `authGuard` for private routes → redirects to `/login?redirect=<url>`;
   - `guestGuard` for `/login` → already authenticated users are sent to `/home`.
@@ -484,6 +499,9 @@ and every child automatically gets the global top navigator. Screens outside the
   - **Auth**: `localStorage.clear()` in `beforeEach`/`afterEach`; seed a session with
     `localStorage.setItem('mirrel9.cms.session', JSON.stringify({ token, user }))` **before**
     `TestBed.inject(AuthService)` so the session is read when the service is created.
+  - **Website session bridge**: a successful login fires `POST /auth/session` and `Logout` fires
+    `DELETE /auth/session` (both `withCredentials: true`), so those specs must `expectOne` and flush
+    that request after `await harness.fixture.whenStable()` or `httpMock.verify()` fails.
   - **Guards**: `TestBed.runInInjectionContext(() => authGuard(route, state))`, then compare
     `router.serializeUrl(result as UrlTree)` when the result is a `UrlTree`.
   - **Modals (ng-bootstrap)**: set `TestBed.inject(NgbModalConfig).animation = false` in `beforeEach`
@@ -540,18 +558,39 @@ and every child automatically gets the global top navigator. Screens outside the
   `app-root`, `body`) sets `overflow` — all screens scroll the viewport (`:host { display: block }`
   top-level elements, `layout` is `min-height: 100dvh`). If a screen ever adds its own scroll
   container, the navigator stops sticking over that container.
-- **Home iframe preview**: `home.html` embeds the website (`http://localhost:3000`, the sibling
-  Express server) with `<iframe class="site-frame" allow="fullscreen; clipboard-write"
-  allowfullscreen>`. The height is full-screen via flexbox, not `height: 100vh`: `home.css` sets
+- **Home iframe preview**: `home.html` embeds the website (dev: `http://localhost:3000`, the sibling
+  Express server) with `<iframe #siteFrame class="site-frame" [src]="siteUrl()" (load)="onFrameLoad()"
+  allow="fullscreen; clipboard-write" allowfullscreen>`. The `src` comes from
+  `SitePreviewService.url()` (`core/services/site-preview.service.ts`, a signal whose default is
+  `environment.siteUrl`; `setUrl()` lets another screen point the preview at a page). Because `[src]`
+  on an `<iframe>` is sanitized in `SecurityContext.RESOURCE_URL`, `Home.siteUrl()` wraps the value in
+  `DomSanitizer.bypassSecurityTrustResourceUrl(...)`; a plain URL string would be rejected.
+  **Dynamic `URL: ...` in the top navigator**: a cross-origin iframe cannot be read through
+  `contentWindow.location`, so the website reports its own URL with `postMessage`
+  (`server/public/assets/js/preview-bridge.js`, loaded by `themes/view/partials/head.ejs` for every
+  view): `{ type: 'mirrel9:preview-url', url: location.href }` on `DOMContentLoaded`, after
+  `history.pushState`/`replaceState`/`popstate`/`hashchange`, and in answer to
+  `{ type: 'mirrel9:preview-url-request' }` (which `onFrameLoad()` sends after the iframe `load` event).
+  `Home.onPreviewMessage` (added to `window` in `ngOnInit`, removed via `DestroyRef`) accepts a message
+  only when `event.origin === resolvePreviewOrigin()` (origin of `environment.siteUrl`) **and**
+  `event.source === iframe.contentWindow`, then stores the URL with
+  `SitePreviewService.reportUrl(url)`. `reportUrl(null)` on Home init and inside `setUrl()` clears the
+  stale value. The top navigator prints `SitePreviewService.currentUrl()` (`reportedUrl ?? url`, i.e.
+  the reported page or, until then, the configured preview URL) only while the active route is `/home`
+  (the route is tracked with `NavigationEnd` → `toSignal`). `reportUrl()` never touches `url()`, so the
+  iframe `src` stays put while the visitor navigates inside the iframe — the page is not reloaded.
+  Without the bridge script the label falls back to `environment.siteUrl`, so a template that skips
+  `partials/head.ejs` shows a static URL.
+  The height is full-screen via flexbox, not `height: 100vh`: `home.css` sets
   `:host { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0 }` so the screen
   fills the leftover height of the `Layout` column (`min-height: 100dvh`, top navigator above) and
   `.site-frame` grows with `flex: 1 1 auto; border: 0`. Cross-origin framing only works because
-  `server/server.js` turns off helmet `frameguard` (no `X-Frame-Options: SAMEORIGIN`) and sends
-  `Content-Security-Policy: frame-ancestors 'self' http://localhost:4200 http://127.0.0.1:4200`
-  (override with `FRAME_ANCESTORS` in `server/.env`); without it the browser blocks the iframe
-  ("refused to connect" / `X-Frame-Options` in the console). `src` is a plain attribute, not a
-  binding, so Angular's resource-URL sanitizer is not involved; if it is ever bound with `[src]`,
-  the URL must be wrapped in `DomSanitizer.bypassSecurityTrustResourceUrl(...)`.
+  `server/server.js` turns off helmet `frameguard` (no `X-Frame-Options: SAMEORIGIN`) and controls
+  `Content-Security-Policy: frame-ancestors` through `FRAME_ANCESTORS` in `server/.env` (`*` = no CSP
+  header, any origin may frame it; otherwise the origin allowlist); without it the browser blocks the
+  iframe ("refused to connect" / `X-Frame-Options` in the console). When the CMS itself runs inside a
+  cross-site iframe, the server login session only survives with `SESSION_COOKIE_SAMESITE=none` over
+  HTTPS (see `server/AI-AGENT/agent-server.md`).
 - **Quill (`ngx-quill`)**: `quill` is fetched with a dynamic `import()` inside the library, so it
   lands in its own lazy chunk and needs no `provideQuillConfig` at boot. `quill-delta` is CommonJS
   and is allowed via `allowedCommonJsDependencies` in `angular.json`. In specs, `quill-editor`

@@ -3,7 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import { User } from '../../core/models/auth.model';
+import { SitePreviewService } from '../../core/services/site-preview.service';
 import { TopNav } from './top-nav';
 
 @Component({ selector: 'app-stub-screen', template: '' })
@@ -57,7 +59,7 @@ describe('TopNav', () => {
     const root = fixture.nativeElement as HTMLElement;
 
     const brand = root.querySelector('.navbar-brand');
-    expect(brand?.textContent?.trim()).toBe('Mirrel9 CMS');
+    expect(brand?.textContent?.trim()).toBe('Mirrel9');
     expect(brand?.getAttribute('href')).toBe('/home');
     expect(root.textContent).toContain('Administrator MIRREL');
 
@@ -87,6 +89,67 @@ describe('TopNav', () => {
     expect(activeLinks.length).toBe(1);
     expect(activeLinks[0].textContent?.trim()).toBe('Pages');
     expect(activeLinks[0].getAttribute('aria-current')).toBe('page');
+  });
+
+  it('shows the iframe preview URL only on the home screen', async () => {
+    seedSession();
+    const fixture = TestBed.createComponent(TopNav);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const router = TestBed.inject(Router);
+
+    expect(root.textContent).not.toContain(`URL: ${environment.siteUrl}`);
+
+    await router.navigateByUrl('/home');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.textContent).toContain(`URL: ${environment.siteUrl}`);
+
+    await router.navigateByUrl('/pages');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.textContent).not.toContain('URL:');
+  });
+
+  it('follows the preview URL set through SitePreviewService', async () => {
+    seedSession();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/home');
+
+    const fixture = TestBed.createComponent(TopNav);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.textContent).toContain(`URL: ${environment.siteUrl}`);
+
+    TestBed.inject(SitePreviewService).setUrl(`${environment.siteUrl}about`);
+    fixture.detectChanges();
+
+    expect(root.textContent).toContain(`URL: ${environment.siteUrl}about`);
+  });
+
+  it('shows the URL reported by the previewed website while on the home screen', async () => {
+    seedSession();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/home');
+
+    const fixture = TestBed.createComponent(TopNav);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const preview = TestBed.inject(SitePreviewService);
+
+    preview.reportUrl(`${environment.siteUrl}about`);
+    fixture.detectChanges();
+
+    expect(root.textContent).toContain(`URL: ${environment.siteUrl}about`);
+
+    // `setUrl()` mengarahkan iframe ke URL baru, jadi laporan lama tidak dipakai lagi.
+    preview.setUrl(`${environment.siteUrl}post`);
+    fixture.detectChanges();
+
+    expect(root.textContent).toContain(`URL: ${environment.siteUrl}post`);
   });
 
   it('still renders the navigation without a session, hiding the user name', () => {

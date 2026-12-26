@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthPayload, User } from '../models/auth.model';
 import { AuthService } from './auth.service';
@@ -101,6 +102,36 @@ describe('AuthService', () => {
     expect(service.isAuthenticated()).toBe(false);
     expect(service.user()).toBeNull();
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('saveWebsiteSession POSTs /auth/session with credentials and swallows errors', () => {
+    const service = TestBed.inject(AuthService);
+
+    service.saveWebsiteSession();
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/auth/session`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.withCredentials).toBe(true);
+    req.flush(
+      { success: false, message: 'Session store failed' },
+      { status: 500, statusText: 'Server Error' },
+    );
+  });
+
+  it('clearWebsiteSession DELETEs /auth/session with credentials and resolves when the request fails', async () => {
+    const service = TestBed.inject(AuthService);
+
+    const result = firstValueFrom(service.clearWebsiteSession());
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/auth/session`);
+    expect(req.request.method).toBe('DELETE');
+    expect(req.request.withCredentials).toBe(true);
+    req.flush(
+      { success: false, message: 'Unauthorized' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    await expect(result).resolves.toBeNull();
   });
 
   it('restores a valid session from localStorage', () => {
