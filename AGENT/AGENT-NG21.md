@@ -9,9 +9,9 @@ This guide is for AI coding agents (and developers) working on the **Mirrel9 CMS
   `../server` (development base URL: `http://localhost:3000/api/v1`).
 - Framework: **Angular 21** standalone components, **zoneless** (no `zone.js`), signals-based.
   UI uses **Bootstrap 5.3 CSS** + **ng-bootstrap 20**.
-- UI copy and code comments are written in **Indonesian** — keep them consistent with the server's
-  messages (e.g. the wrong-credentials message returned by `POST /auth/login`). This guide itself
-  is in English.
+- Code, comments, documentation, and UI copy are written in **English** — English is the primary
+  language of this project. Server responses (API messages and validation errors) are English too;
+  never add new Indonesian text.
 - Existing screens: `login`, `home` (full-screen `<iframe>` preview of the website at
   `http://localhost:3000`; the old dashboard markup — profile + module cards — is still in
   `home.ts` but no longer rendered), `pages` (pages table:
@@ -179,7 +179,8 @@ render their own navbar — the global top navigator comes from `shared/layout`.
 - **HTTP**: all API calls go through services in `core/`; translate errors with
   `apiErrorMessage(error, '<fallback message>')`. Components never add the Authorization header
   manually (handled by `authInterceptor`).
-- **Language**: variable/type names in English, comments and UI copy in Indonesian.
+- **Language**: variable/type names, comments, and UI copy in English (legacy Indonesian UI strings
+  are translated when the file is touched).
 - **Strict TypeScript**: `strict`, `noImplicitOverride`, `noPropertyAccessFromIndexSignature`
   (bracket access for index signatures, e.g. `obj['key']`), `noImplicitReturns`, `strictTemplates`.
   Avoid `any`/`$any()` to silence type errors.
@@ -688,7 +689,7 @@ and every child automatically gets the global top navigator. Screens outside the
   `http://localhost:3000` and relies on server CORS.
 - **Never hardcode credentials** outside the demo-account hint in `login.html`.
 - **Never commit** `dist/`, `.angular/`, `node_modules/` (already covered by `.gitignore`).
-- **Comments**: keep the Indonesian comment style that explains _why_, as in the existing files.
+- **Comments**: keep the concise comment style that explains _why_, as in the existing files.
 
 ## 11. Checklist before finishing a task
 
@@ -699,7 +700,7 @@ and every child automatically gets the global top navigator. Screens outside the
 - [ ] API errors are surfaced through `apiErrorMessage`; loading state uses signals.
 - [ ] New `Back` buttons use `goBack()` (`core/helpers/navigation.ts` → `history.back()`), not a
       `routerLink` to a fixed path, and are labelled `Back`.
-- [ ] UI copy and comments stay consistent (Indonesian, per project convention).
+- [ ] UI copy and comments stay consistent (English, per project convention).
 - [ ] If behavior/architecture changes, update this document (`AGENT/AGENT-NG21.md`).
 
 ## 12. Key reference files
