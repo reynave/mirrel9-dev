@@ -3,13 +3,16 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   OnInit,
   computed,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorMessage, isUnauthorizedError } from '../../core/helpers/api-error';
 import { UserRole } from '../../core/models/auth.model';
@@ -18,14 +21,22 @@ import {
   PREVIEW_URL_REQUEST_MESSAGE,
   SitePreviewService,
   readPreviewUrlMessage,
+  readPreviewWidgetIdMessage,
   resolvePreviewOrigin,
 } from '../../core/services/site-preview.service';
+import { HOME_WIDGET_MODAL_ID, HomeWidgetModal } from './home-widget-modal/home-widget-modal';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Administrator',
   editor: 'Editor',
   user: 'User',
 };
+
+/**
+ * Sample widget id (`widget.id`) opened by the button above the website preview.
+ * The modal loads its data through `GET /widgets/22`.
+ */
+const SAMPLE_WIDGET_ID = 22;
 
 /** CMS module card; `route` is set once the module screen is available. */
 interface ModuleCard {
@@ -37,7 +48,8 @@ interface ModuleCard {
 
 @Component({
   selector: 'app-home',
-  // Template hanya berisi <iframe> preview website, jadi tidak ada directive yang di-import.
+  // The template only holds the toolbar button + the website preview <iframe>, so no directive
+  // needs importing (the modal button is a plain `(click)`, `NgbModal` itself is a service).
   imports: [],
   templateUrl: './home.html',
   styleUrl: './home.css',
@@ -48,8 +60,11 @@ export class Home implements OnInit {
   private readonly preview = inject(SitePreviewService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalService = inject(NgbModal);
+  /** Parent injector for `NgbModalOptions.injector` (passes the widget id to the modal). */
+  private readonly injector = inject(Injector);
 
-  /** `<iframe>` preview website (template ref `#siteFrame`). */
+  /** The website preview `<iframe>` (template ref `#siteFrame`). */
   private readonly siteFrame = viewChild<ElementRef<HTMLIFrameElement>>('siteFrame');
 
   protected readonly user = this.auth.user;
@@ -57,15 +72,30 @@ export class Home implements OnInit {
   protected readonly errorMessage = signal<string | null>(null);
 
   /**
-   * URL website untuk `<iframe>` preview. Nilainya datang dari
-   * `SitePreviewService.url()` (sama dengan yang ditampilkan top navigator) dan
-   * harus lewat `bypassSecurityTrustResourceUrl()`: binding `[src]` pada
-   * <iframe> masuk konteks `SecurityContext.RESOURCE_URL` sehingga Angular
-   * menolak URL biasa.
+   * URL for the preview `<iframe>`. The value comes from `currentUrl()` (the same URL
+   * shown in the top navigator) and must go through `bypassSecurityTrustResourceUrl()`:
+   * the `[src]` binding on <iframe> lives in the `SecurityContext.RESOURCE_URL` context,
+   * so Angular rejects a plain URL string.
+   *
+   * Two things make this computed re-evaluate:
+   * - `reloadCount()` — every `SitePreviewService.reload()` (called by the widget modal
+   *   after `PUT /widgets/:id` succeeds) yields a new SafeResourceUrl, so Angular
+   *   assigns the iframe `src` again even for the same URL and the browser reloads the
+   *   iframe content. What gets reloaded is the page currently shown in the iframe.
+   * - `url()` — the configured preview URL (`environment.siteUrl` / `setUrl()`).
+   *   `currentUrl()` is deliberately read through `untracked()`: navigation reports from
+   *   the website (`reportUrl()`) must not trigger a recalculation that would reload the
+   *   iframe, yet the reported URL is still used as the reload target.
    */
-  protected readonly siteUrl = computed(() =>
-    this.sanitizer.bypassSecurityTrustResourceUrl(this.preview.url()),
-  );
+  protected readonly siteUrl = computed(() => {
+    // Recalculation dependencies: the configured preview URL (`setUrl()`) and the reload
+    // request (changes every time `SitePreviewService.reload()` is called).
+    this.preview.url();
+    this.preview.reloadCount();
+    const url = untracked(() => this.preview.currentUrl());
+
+    return this.sanitizer.bypassSecurityTrustResourceUrl(url);
+  });
 
   protected readonly initials = computed(() => {
     const name = this.auth.user()?.name?.trim();
@@ -110,10 +140,16 @@ export class Home implements OnInit {
   ];
 
   /**
-   * Terima URL halaman yang dilaporkan isi iframe lewat `postMessage` (lihat
-   * `server/public/assets/js/preview-bridge.js`). Hanya pesan dari origin website
-   * preview (`event.origin`) dan dari iframe layar ini (`event.source`) yang dipakai,
-   * supaya frame/halaman lain tidak bisa memalsukan URL di top navigator.
+   * Accepts the messages sent by the iframe content through `postMessage` (see the
+   * preview bridge part of `server/system/public/js/cms-editor.js`). Only messages from
+   * the preview website origin (`event.origin`) and from this screen's iframe
+   * (`event.source`) are used, so
+   * other frames/pages cannot spoof the URL shown in the top navigator or open a modal.
+   *
+   * Two message types are handled:
+   * - `mirrel9:preview-url` (`{ type, url }`) — the page URL to show in the top navigator.
+   * - `mirrel9:open-widget-request` (`{ type, id }`) — the website's widget "Edit" button
+   *   (`server/themes/view/pages.ejs`) asks to open `HomeWidgetModal` for that widget id.
    */
   private readonly onPreviewMessage = (event: MessageEvent): void => {
     if (event.origin !== resolvePreviewOrigin()) return;
@@ -122,24 +158,74 @@ export class Home implements OnInit {
     if (!frameWindow || event.source !== frameWindow) return;
 
     const url = readPreviewUrlMessage(event.data);
-    if (url) this.preview.reportUrl(url);
+    if (url) {
+      this.preview.reportUrl(url);
+      return;
+    }
+
+    const widgetId = readPreviewWidgetIdMessage(event.data);
+    if (widgetId !== null) void this.openWidgetModal(widgetId);
   };
 
   ngOnInit(): void {
     void this.loadProfile();
 
-    // Iframe akan memuat ulang `url()` dari awal, jadi laporan URL sebelumnya basi.
+    // The iframe will load `url()` from scratch, so any previous URL report is stale.
     this.preview.reportUrl(null);
     window.addEventListener('message', this.onPreviewMessage);
     this.destroyRef.onDestroy(() => window.removeEventListener('message', this.onPreviewMessage));
   }
 
-  /** Minta website mengirim URL halaman aktifnya begitu iframe selesai dimuat. */
+  /** Ask the website to report its active page URL once the iframe has finished loading. */
   protected onFrameLoad(): void {
     this.siteFrame()?.nativeElement.contentWindow?.postMessage(
       { type: PREVIEW_URL_REQUEST_MESSAGE },
       resolvePreviewOrigin(),
     );
+  }
+
+  /**
+   * Opens the ng-bootstrap modal `HomeWidgetModal`
+   * (see https://ng-bootstrap.github.io/releases/20.x/#/components/modal/api) for one
+   * `widget` table row. Called from:
+   * - the toolbar button above the preview (`#home-widget-open`) with the sample id `22`;
+   * - the website inside the iframe: its widget "Edit" button
+   *   (`server/themes/view/pages.ejs`) posts `{ type: 'mirrel9:open-widget-request', id }`
+   *   (see the preview bridge part of `server/system/public/js/cms-editor.js`), handled in
+   *   `onPreviewMessage`,
+   *   which calls this method with that widget id.
+   *
+   * The id is passed through the injector because ng-bootstrap v20 has no `inputs` option
+   * on `NgbModal.open()`; the modal then loads its own data via `GET /widgets/:id` and
+   * saves it via `PUT /widgets/:id`.
+   *
+   * While a modal is already open further requests are ignored (`hasOpenModals()`), so a
+   * double click in the iframe never stacks two modals.
+   *
+   * The modal is closed with `dismiss()` (Close / X / Esc / backdrop), so `ref.result`
+   * rejects and nothing needs updating on the Home screen. The save effect on Home
+   * comes from the modal itself: after `PUT /widgets/:id` succeeds it calls
+   * `SitePreviewService.reload()`, so `siteUrl()` is recalculated and the preview
+   * iframe content is reloaded.
+   */
+  protected async openWidgetModal(widgetId: number = SAMPLE_WIDGET_ID): Promise<void> {
+    if (this.modalService.hasOpenModals()) return;
+
+    const ref = this.modalService.open(HomeWidgetModal, {
+      size: 'lg',
+      centered: true,
+      ariaLabelledBy: 'home-widget-modal-heading',
+      injector: Injector.create({
+        providers: [{ provide: HOME_WIDGET_MODAL_ID, useValue: widgetId }],
+        parent: this.injector,
+      }),
+    });
+
+    try {
+      await ref.result;
+    } catch {
+      // Modal closed without a result (Close / X / Esc / backdrop): nothing changed.
+    }
   }
 
   /**

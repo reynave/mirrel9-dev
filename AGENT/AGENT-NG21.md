@@ -99,7 +99,11 @@ src/
       home/    home.ts   | home.html   | home.css   | home.spec.ts
                # Home = full-screen <iframe> preview of the website (`src` dari
                # `SitePreviewService`, default `environment.siteUrl`; dev `http://localhost:3000`);
-               # framing needs `frame-ancestors` from the server (see section 10)
+               # framing needs `frame-ancestors` from the server (see section 10); the
+               # `.home-toolbar` above the iframe holds the `Open widget modal (#22)` button
+               home-widget-modal/home-widget-modal.ts | .html | .css | .spec.ts
+               # modal content for that button: edits widget #22 — form for title, h1..h6, img,
+               # href + Quill `content`; loads `GET /widgets/22` and saves with `PUT /widgets/22`
       pages/   pages.ts  | pages.html  | pages.css  | pages.spec.ts
                # list screen (table + filters + status toggle + delete + Add Page modal)
                pages-create/pages-create.ts | pages-create.html | pages-create.css
@@ -567,8 +571,10 @@ and every child automatically gets the global top navigator. Screens outside the
   `DomSanitizer.bypassSecurityTrustResourceUrl(...)`; a plain URL string would be rejected.
   **Dynamic `URL: ...` in the top navigator**: a cross-origin iframe cannot be read through
   `contentWindow.location`, so the website reports its own URL with `postMessage`
-  (`server/public/assets/js/preview-bridge.js`, loaded by `themes/view/partials/head.ejs` for every
-  view): `{ type: 'mirrel9:preview-url', url: location.href }` on `DOMContentLoaded`, after
+  (the preview bridge part of `server/system/public/js/cms-editor.js`, printed by the login-only
+  `system/view/admin/partials/cms-footer.ejs` through `cmsFooter`, so it loads only for a
+  logged-in website session): `{ type: 'mirrel9:preview-url', url: location.href }`
+  when the page is ready, after
   `history.pushState`/`replaceState`/`popstate`/`hashchange`, and in answer to
   `{ type: 'mirrel9:preview-url-request' }` (which `onFrameLoad()` sends after the iframe `load` event).
   `Home.onPreviewMessage` (added to `window` in `ngOnInit`, removed via `DestroyRef`) accepts a message
@@ -579,8 +585,33 @@ and every child automatically gets the global top navigator. Screens outside the
   the reported page or, until then, the configured preview URL) only while the active route is `/home`
   (the route is tracked with `NavigationEnd` → `toSignal`). `reportUrl()` never touches `url()`, so the
   iframe `src` stays put while the visitor navigates inside the iframe — the page is not reloaded.
+  **Preview reload after a save**: `SitePreviewService.reload()` only bumps `reloadCount`
+  (a signal; `url()`/`currentUrl()` are untouched). `Home.siteUrl()` is a `computed()` that reads
+  `reloadCount()` **and** `url()`, then reads the reload target with
+  `untracked(() => preview.currentUrl())`: every `reload()` yields a new `bypassSecurityTrustResourceUrl()`
+  instance, so Angular assigns `iframe.src` again with the same-URL string and the browser reloads the
+  iframe at the page currently shown (the reported URL, or `url()` when nothing was reported).
+  Because `currentUrl()` is untracked, a navigation report (`reportUrl()`) never re-runs the computed
+  and never reloads the iframe. Specs observe a reload with
+  `vi.spyOn(HTMLIFrameElement.prototype, 'src', 'set')` (jsdom defines `src` as a configurable
+  accessor on the prototype); the `src` attribute value alone cannot tell a reload apart.
   Without the bridge script the label falls back to `environment.siteUrl`, so a template that skips
   `partials/head.ejs` shows a static URL.
+  **Widget modal opened from the iframe**: the login-only widget card "Edit" button printed by
+  `server/themes/view/pages.ejs` from `widgets[].action` (stamped by the system helper
+  `widgetActionHtml(id)` in `server/system/helper/editor.js` via `context.getWidget(...)`
+  (the login-only Add Widget bar is `widgetAddActionHtml(category, login)` in the same helper);
+  `[data-mirrel-action="edit-widget"]`,
+  `data-mirrel-widget-id`, plus the older `data-mirrel-widget-data="{id:'22', table:'widget'}"`) is
+  handled by one delegated click listener in the preview bridge part of `cms-editor.js`, which posts
+  `{ type: 'mirrel9:open-widget-request', id: <widget id> }` (`WIDGET_OPEN_REQUEST_MESSAGE` in
+  `site-preview.service.ts`, payload read with `readPreviewWidgetIdMessage()`) to the parent. The same
+  `Home.onPreviewMessage` listener (origin + `event.source` validation) calls
+  `openWidgetModal(id)` for that message, so the modal opens with the clicked widget id instead of the
+  sample `22`; `openWidgetModal()` returns early while `NgbModal.hasOpenModals()` is true so repeated
+  clicks never stack modals. The id is validated as a positive safe integer, so a malformed/foreign
+  message opens nothing. Saving in the modal still goes through `SitePreviewService.reload()`, which
+  reloads the iframe page.
   The height is full-screen via flexbox, not `height: 100vh`: `home.css` sets
   `:host { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0 }` so the screen
   fills the leftover height of the `Layout` column (`min-height: 100dvh`, top navigator above) and
@@ -591,16 +622,47 @@ and every child automatically gets the global top navigator. Screens outside the
   iframe ("refused to connect" / `X-Frame-Options` in the console). When the CMS itself runs inside a
   cross-site iframe, the server login session only survives with `SESSION_COOKIE_SAMESITE=none` over
   HTTPS (see `server/AI-AGENT/agent-server.md`).
+- **Widget modal from Home** (`screens/home/home-widget-modal/`): the `Open widget modal (#22)` button
+  (`#home-widget-open`, in `.home-toolbar` above the iframe — `flex: 0 0 auto`, so `.site-frame` still
+  fills the rest of the screen) calls `Home.openWidgetModal(widgetId = 22)` — the same method is
+  called with the clicked widget id by `onPreviewMessage` when the website inside the iframe posts
+  `{ type: 'mirrel9:open-widget-request', id }` (see the iframe preview notes above) — which opens the
+  ng-bootstrap 20 modal `HomeWidgetModal` with `NgbModal.open(HomeWidgetModal, { centered: true,
+  ariaLabelledBy: 'home-widget-modal-heading', injector })`. The id travels through the injector
+  (`Injector.create({ providers: [{ provide: HOME_WIDGET_MODAL_ID, useValue: widgetId }], parent })`)
+  because ng-bootstrap v20 has no `inputs` option in `open()`. The modal loads its own data with
+  `WidgetService.detail(id)` (`GET /widgets/:id`, admin/editor only) and shows the row info read-only
+  (id, status badge `Active`/`Inactive`, page `#pagesId` + `pageSlug`, category, `sorting`,
+  `publishedDate` via `formatDateTime()`) plus **an edit form** (`#home-widget-form`,
+  `ReactiveFormsModule`) for `title`, `href`, `img`, `h1`–`h6` (`#home-widget-<field>`) and `content`
+  in a Quill editor (`#home-widget-content`, same toolbar/formats/clipboard-upload flow as
+  `widget-detail`: paste an image → `POST /uploads/clipboard` with `tableName: 'widget'`,
+  `tableId: id`, then the `/upload/clipboard/...` URL is embedded). `Save` (`#home-widget-save`, also
+  `Ctrl+S`/`Cmd+S`) sends `PUT /widgets/:id` with only the edited fields — `category`,
+  `publishedDate`, `sorting`, `status` and `pagesId` are omitted so the server keeps them (partial
+  update) — then refills the form from the response (server `cleanHtml()` output), keeps the modal
+  open, shows `#home-widget-saved` and calls `SitePreviewService.reload()`, so the Home preview
+  iframe reloads the page the visitor is on and shows the saved widget. `Reset`
+  (`#home-widget-reset`) discards unsaved edits; `Close`/X call `activeModal.dismiss('close')` and
+  the opener swallows the rejected `ref.result` — nothing on Home needs refreshing through the modal
+  result (the preview reload is requested through `SitePreviewService.reload()`). While loading it shows a spinner; a failing request (e.g. 401 for
+  a `user`) or a failed save keeps the modal open and shows the `apiErrorMessage()` text in an
+  `ngb-alert`; `Reload` (`#home-widget-reload`) re-fetches `GET /widgets/:id`. In specs, set
+  `TestBed.inject(NgbModalConfig).animation = false`, drive open/close with `ApplicationRef.tick()`
+  (the modal markup lives in `document.body`, outside the fixture), poll for `#home-widget-content
+  .ql-editor` (Quill loads async) and remove `ngb-modal-window, ngb-modal-backdrop` in `afterEach`.
 - **Quill (`ngx-quill`)**: `quill` is fetched with a dynamic `import()` inside the library, so it
   lands in its own lazy chunk and needs no `provideQuillConfig` at boot. `quill-delta` is CommonJS
   and is allowed via `allowedCommonJsDependencies` in `angular.json`. In specs, `quill-editor`
   renders asynchronously — poll for the component's `quillEditor` (see `editorOf()` in
-  `post-detail.spec.ts`), open edit mode first (`startEditing()`, the editor only exists there) and
-  warm `await import('quill')` in `beforeAll` so the first editor test does not time out while the
-  suite runs in parallel; change content with `editor.setContents(..., 'user')` so the form
+  `post-detail.spec.ts`), open edit mode first (`startEditing()`, the editor only exists there;
+  `HomeWidgetModal` is always a form, so poll `#home-widget-content .ql-editor` in the modal instead)
+  and warm `await import('quill')` in `beforeAll` so the first editor test does not time out while
+  the suite runs in parallel; change content with `editor.setContents(..., 'user')` so the form
   control updates (source `api`/`silent` does not). Testing Quill paste: jsdom has no
   `Range.getBoundingClientRect()` (Quill calls it from `scrollSelectionIntoView()` when
-  `getSelection(true)` focuses), so `post-detail.spec.ts` (and `widget-detail.spec.ts`) shim it in
+  `getSelection(true)` focuses), so `post-detail.spec.ts` (also `widget-detail.spec.ts`,
+  `home-widget-modal.spec.ts` and `home.spec.ts`) shim it in
   `beforeAll`; jsdom also lacks
   `DataTransfer`, so paste events are built with a plain `clipboardData` object, and the component
   host must be appended to `document.body` because the paste listener lives on `document`.

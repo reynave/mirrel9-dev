@@ -2,19 +2,35 @@
   display: flex;
   flex-direction: column;
   /*
-   * `Layout` adalah flex column `min-height: 100dvh` (top navigator + router-outlet),
-   * jadi `flex: 1 1 auto` membuat Home mengisi sisa tinggi layar di bawah top navigator.
-   * `min-height: 0` perlu agar anak flex boleh menyusut (tanpa ini iframe mendorong
-   * dokumen CMS melewati tinggi layar dan muncul scroll ganda).
+   * `Layout` is a flex column with `min-height: 100dvh` (top navigator + router-outlet),
+   * so `flex: 1 1 auto` makes Home fill the remaining screen height below the top navigator.
+   * `min-height: 0` is needed so the flex child may shrink (without it the iframe pushes
+   * the CMS document past the screen height and a double scrollbar appears).
    */
   flex: 1 1 auto;
   min-height: 0;
 }
 
 /*
- * Preview website: lebar penuh + tinggi mengikuti sisa layar (`flex: 1 1 auto`, bukan
- * `height: 100%` saja, supaya tidak bergantung pada tinggi eksplisit parent). `border: 0`
- * menghapus garis default iframe; `display: block` menghapus celah baseline inline.
+ * Small bar above the preview for the sample button that opens the widget modal. Its
+ * height follows its content (`flex: 0 0 auto`) so the iframe below still fills the
+ * remaining screen height.
+ */
+.home-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background-color: #fff;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+/*
+ * Website preview: full width + height follows the remaining screen height
+ * (`flex: 1 1 auto`, not just `height: 100%`, so it does not depend on an explicit parent
+ * height). `border: 0` removes the default iframe border; `display: block` removes the
+ * inline baseline gap.
  */
 .site-frame {
   display: block;

@@ -1,0 +1,53 @@
+:host {
+  display: block;
+}
+
+/*
+ * `quill-editor` membangun toolbar + `.ql-editor` lewat JS di dalam child
+ * component, jadi elemennya tidak membawa atribut enkapsulasi komponen ini dan
+ * perlu ::ng-deep. Tema Snow dimuat global lewat angular.json
+ * (`node_modules/quill/dist/quill.snow.css`) karena ukurannya melebihi budget
+ * `anyComponentStyle` (sama seperti `widget-detail.css`).
+ *
+ * Host `quill-editor` dari ngx-quill memakai `:host { display: inline-block }`
+ * tanpa lebar, jadi wrapper `.home-widget-editor-wrap` dan host yang dibuat block
+ * selebar 100% membuat editor selalu mengisi penuh kolom form.
+ */
+.home-widget-editor-wrap {
+  width: 100%;
+}
+
+quill-editor.home-widget-editor {
+  display: block;
+  width: 100%;
+}
+
+:host ::ng-deep .home-widget-editor .ql-toolbar.ql-snow,
+:host ::ng-deep .home-widget-editor .ql-container.ql-snow {
+  width: 100%;
+}
+
+/* Area tulis di dalam modal dibuat lebih pendek daripada layar edit widget. */
+:host ::ng-deep .home-widget-editor .ql-editor {
+  min-height: 160px;
+}
+
+/* Gambar hasil paste/embed (URL `/upload/clipboard/...`) tidak boleh melebar keluar editor. */
+:host ::ng-deep .home-widget-editor .ql-editor img {
+  max-width: 100%;
+  height: auto;
+}
+
+:host ::ng-deep .home-widget-editor .ql-editor table {
+  width: 100%;
+}
+
+:host ::ng-deep .home-widget-editor .ql-toolbar.ql-snow {
+  border-top-left-radius: 0.375rem;
+  border-top-right-radius: 0.375rem;
+}
+
+:host ::ng-deep .home-widget-editor .ql-container.ql-snow {
+  border-bottom-left-radius: 0.375rem;
+  border-bottom-right-radius: 0.375rem;
+}

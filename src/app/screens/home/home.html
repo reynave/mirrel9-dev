@@ -1,17 +1,25 @@
 <!--
-  Preview website (server Express di folder `../server`, dev: http://localhost:3000) yang
-  memenuhi sisa layar di bawah top navigator. `src` di-bind ke `siteUrl()` yang berasal dari
-  `SitePreviewService.url()` (default `environment.siteUrl`), jadi reload/permintaan preview
-  selalu memakai URL yang sama. Navigasi di dalam iframe dilaporkan website lewat
-  `postMessage` (server/public/assets/js/preview-bridge.js) dan dibaca Home untuk mengisi
-  `SitePreviewService.currentUrl()` yang ditampilkan top navigator sebagai `URL: ...`;
-  `(load)="onFrameLoad()"` meminta ulang URL itu bila laporan pertama terlewat.
-  `allow` + `allowfullscreen` membuka fitur iframe (fullscreen, clipboard) untuk konten lintas
-  origin; server wajib mengizinkan pembingkaian lewat header
-  `Content-Security-Policy: frame-ancestors ...` (lihat `server/server.js`) karena
-  `X-Frame-Options: SAMEORIGIN` bawaan helmet memblokir origin CMS ini (dev:
-  http://localhost:4200).
+Previews the website (served by an Express server in the `../server` folder; in dev: http://localhost:3000),
+occupying the remaining screen space below the top navigator. The `src` attribute is bound to `siteUrl()`,
+which is derived from `SitePreviewService.url()` (defaulting to `environment.siteUrl`), ensuring that
+reloads or preview requests consistently use the same URL. Navigation within the iframe is reported
+by the website via `postMessage` (the preview bridge part of `server/system/public/js/cms-editor.js`)
+and captured by the Home component to update `SitePreviewService.currentUrl()`, which is then displayed in the
+top navigator as "URL: ...". The `(load)="onFrameLoad()"` event triggers a re-fetch of the URL in case
+the initial report is missed. After the widget modal saves (`PUT /widgets/:id`) it calls
+`SitePreviewService.reload()`; `Home.siteUrl()` depends on `reloadCount()` so the `[src]` binding is
+assigned again (same URL) and the browser reloads the iframe to the page currently shown (read with
+`untracked()` so URL reports from the website never reload the iframe). The `allow` and `allowfullscreen` attributes enable specific iframe
+features (such as fullscreen and clipboard access) for cross-origin content. The server must explicitly
+permit framing via the `Content-Security-Policy: frame-ancestors ...` header (see `server/server.js`),
+as the default `X-Frame-Options: SAMEORIGIN` policy—applied by the `helmet` middleware—would
+otherwise block the CMS origin (in dev: http://localhost:4200).
 -->
+<!--
+Sample button that opens the ng-bootstrap modal (`HomeWidgetModal`) holding one
+`widget` table row (sample id: 22, loaded through `GET /widgets/:22`).
+-->
+
 <iframe
   #siteFrame
   class="site-frame"

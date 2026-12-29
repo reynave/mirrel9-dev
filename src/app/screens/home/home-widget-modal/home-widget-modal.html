@@ -1,0 +1,245 @@
+<div class="modal-header">
+  <h2 id="home-widget-modal-heading" class="modal-title h5">
+    Widget #{{ widgetId }}
+    @if (widget(); as current) {
+      <span class="text-secondary fw-normal">
+        &middot; {{ current.title || current.category || 'Untitled widget' }}
+      </span>
+    }
+  </h2>
+  <button
+    id="home-widget-modal-x"
+    type="button"
+    class="btn-close"
+    aria-label="Close"
+    (click)="close()"
+  ></button>
+</div>
+
+<div class="modal-body">
+  @if (errorMessage(); as error) {
+    <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">{{
+      error
+    }}</ngb-alert>
+  }
+
+  @if (savedMessage(); as message) {
+    <ngb-alert
+      id="home-widget-saved"
+      type="success"
+      [dismissible]="true"
+      (closed)="savedMessage.set(null)"
+      >{{ message }}</ngb-alert
+    >
+  }
+
+  @if (loading()) {
+    <div class="text-center text-secondary py-4">
+      <span
+        class="spinner-border spinner-border-sm text-primary me-2"
+        role="status"
+        aria-hidden="true"
+      ></span>
+      Loading widget...
+    </div>
+  } @else if (widget(); as current) {
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-md-3">
+        <div class="small text-secondary">ID</div>
+        <div id="home-widget-id">{{ current.id }}</div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="small text-secondary">Status</div>
+        <div>
+          <span
+            id="home-widget-status"
+            class="badge"
+            [class.text-bg-success]="current.status === 1"
+            [class.text-bg-secondary]="current.status === 0"
+            >{{ statusLabel(current.status) }}</span
+          >
+        </div>
+      </div>
+      <div class="col-12 col-md-6">
+        <div class="small text-secondary">Page</div>
+        <div id="home-widget-page">
+          @if (current.pagesId; as pagesId) {
+            #{{ pagesId }}
+            @if (current.pageSlug) {
+              <span class="text-secondary">&middot; /{{ current.pageSlug }}</span>
+            }
+          } @else {
+            <span class="text-secondary">Global widget</span>
+          }
+        </div>
+      </div>
+
+      <div class="col-12 col-md-3">
+        <div class="small text-secondary">Category</div>
+        <div id="home-widget-category" class="text-break">{{ current.category || '-' }}</div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="small text-secondary">Sort order</div>
+        <div id="home-widget-sorting">{{ current.sorting }}</div>
+      </div>
+      <div class="col-6 col-md-6">
+        <div class="small text-secondary">Published</div>
+        <div id="home-widget-published">{{ formatDateTime(current.publishedDate) }}</div>
+      </div>
+    </div>
+
+    <form id="home-widget-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <div class="row g-3">
+        <div class="col-12 col-md-6">
+          <label class="form-label" for="home-widget-title">Title</label>
+          <input
+            id="home-widget-title"
+            type="text"
+            class="form-control"
+            [class.is-invalid]="isInvalid(title)"
+            formControlName="title"
+            maxlength="250"
+            placeholder="e.g. Widget Banner"
+            [attr.aria-invalid]="isInvalid(title)"
+          />
+          <div class="invalid-feedback">Title can be at most 250 characters.</div>
+        </div>
+
+        <div class="col-12 col-md-6">
+          <label class="form-label" for="home-widget-href">Link (href)</label>
+          <input
+            id="home-widget-href"
+            type="text"
+            class="form-control"
+            [class.is-invalid]="isInvalid(href)"
+            formControlName="href"
+            maxlength="250"
+            placeholder="https://example.com"
+            [attr.aria-invalid]="isInvalid(href)"
+          />
+          <div class="invalid-feedback">Link can be at most 250 characters.</div>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label" for="home-widget-img">Image</label>
+          <input
+            id="home-widget-img"
+            type="text"
+            class="form-control"
+            formControlName="img"
+            placeholder="/upload/foto.jpg"
+          />
+          <div class="form-text">Image path or URL of the widget.</div>
+        </div>
+
+        <div class="col-12">
+          <div class="border-top pt-3">
+            <div class="fw-semibold mb-2">Headings</div>
+            <div class="row g-3">
+              @for (field of headingFields; track field) {
+                <div class="col-12 col-md-4">
+                  <label class="form-label" [for]="'home-widget-' + field">{{
+                    field.toUpperCase()
+                  }}</label>
+                  <input
+                    [id]="'home-widget-' + field"
+                    type="text"
+                    class="form-control"
+                    [formControlName]="field"
+                    maxlength="250"
+                  />
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <label class="form-label" for="home-widget-content">Content</label>
+          <div class="home-widget-editor-wrap">
+            <quill-editor
+              id="home-widget-content"
+              class="home-widget-editor"
+              formControlName="content"
+              theme="snow"
+              [modules]="quillModules"
+              [formats]="quillFormats"
+              placeholder="Write the widget content..."
+              defaultEmptyValue=""
+              (onEditorCreated)="onEditorCreated($event)"
+            ></quill-editor>
+          </div>
+          <div class="form-text">
+            Rich text editor (Quill). Paste an image (Ctrl+V) to upload it to
+            <code>/upload/clipboard/</code>; the image button asks for a URL instead. Server cleans
+            the HTML before saving.
+          </div>
+          @if (uploadingImages()) {
+            <div
+              id="home-widget-upload-status"
+              class="d-flex align-items-center gap-2 small text-secondary mt-2"
+              role="status"
+            >
+              <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span>
+              Uploading clipboard image...
+            </div>
+          } @else if (uploadMessage(); as message) {
+            <div id="home-widget-upload-status" class="small text-success mt-2">{{ message }}</div>
+          }
+        </div>
+      </div>
+    </form>
+  } @else if (!errorMessage()) {
+    <p class="text-secondary mb-0">This widget could not be loaded.</p>
+  }
+</div>
+
+<div class="modal-footer">
+  <span class="text-secondary small me-auto d-none d-sm-inline">
+    Press <kbd>Ctrl</kbd> + <kbd>S</kbd> to save
+  </span>
+
+  <button
+    id="home-widget-reset"
+    type="button"
+    class="btn btn-outline-secondary"
+    [disabled]="!widget() || loading() || submitting()"
+    (click)="reset()"
+  >
+    Reset
+  </button>
+  <button
+    id="home-widget-reload"
+    type="button"
+    class="btn btn-outline-secondary"
+    [disabled]="loading() || submitting()"
+    (click)="reload()"
+  >
+    Reload
+  </button>
+  <button
+    id="home-widget-close"
+    type="button"
+    class="btn btn-outline-secondary"
+    [disabled]="submitting()"
+    (click)="close()"
+  >
+    Close
+  </button>
+  <button
+    id="home-widget-save"
+    type="button"
+    class="btn btn-primary"
+    [disabled]="loading() || submitting() || !widget()"
+    title="Save (Ctrl + S)"
+    aria-keyshortcuts="Control+S Meta+S"
+    (click)="submit()"
+  >
+    @if (submitting()) {
+      <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+      Saving...
+    } @else {
+      Save
+    }
+  </button>
+</div>
