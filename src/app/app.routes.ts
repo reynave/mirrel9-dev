@@ -51,6 +51,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./screens/post/post-detail/post-detail').then((m) => m.PostDetail),
       },
+
+      { 
+        // FILE MANAGER , dummy 
+        path: 'file-manager',
+        title: 'File Manager | Mirrel9 CMS',
+        loadComponent: () =>
+          import('./screens/file-manager/file-manager').then((m) => m.FileManager),
+      },
       {
         // Widget detail + form edit, dibuka dari judul widget di halaman edit Page
         // (`pages-detail`).

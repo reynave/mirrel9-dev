@@ -1,0 +1,17 @@
+<div class="modal-header">
+  <h5 id="fm-dialog-title" class="modal-title">File Manager</h5>
+  <button type="button" class="btn-close" aria-label="Close" (click)="dismiss()"></button>
+</div>
+
+<div class="modal-body fm-dialog-body p-0">
+  <app-file-manager [pickMode]="true" (picked)="choose($event)" />
+</div>
+
+<div class="modal-footer">
+  <span class="small text-secondary me-auto">
+    Press <strong>Choose</strong> on a file to fill the field with its URL.
+  </span>
+  <button id="fm-dialog-close" type="button" class="btn btn-outline-secondary" (click)="dismiss()">
+    Close
+  </button>
+</div>

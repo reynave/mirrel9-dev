@@ -116,6 +116,16 @@
             <div class="col-12 col-md-6">
               <div class="small text-secondary">Image</div>
               <div id="post-img-current" class="text-break">{{ current.img || '-' }}</div>
+              <button
+                id="post-img-pick"
+                type="button"
+                class="btn btn-sm btn-outline-secondary mt-1"
+                title="Pick an image from the file manager (opens edit mode)"
+                [disabled]="submitting()"
+                (click)="openFileManager()"
+              >
+                &#128193; Open File manager
+              </button>
             </div>
           </div>
         </div>
@@ -174,6 +184,15 @@
                     formControlName="img"
                     placeholder="/upload/foto.jpg"
                   />
+                  <button
+                    id="post-img-upload"
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary mt-1"
+                    title="Pick an image from the file manager"
+                    (click)="openFileManager()"
+                  >
+                    &#128193; Open File manager
+                  </button>
                   <div class="form-text">Image path or URL of the post.</div>
                 </div>
 

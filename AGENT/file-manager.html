@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>File Manager</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <style>
+    .sidebar { --bs-offcanvas-width: 240px; }
+    @media (min-width: 992px) { .sidebar { width: 240px; min-height: calc(100vh - 57px); } }
+    .file-name { cursor: pointer; }
+  </style>
+</head>
+<body class="bg-body-tertiary">
+
+<nav class="navbar bg-white border-bottom px-3">
+  <button class="btn btn-light d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="Menu"><i class="bi bi-list"></i></button>
+  <span class="navbar-brand fw-semibold me-auto ms-2"><i class="bi bi-folder2-open text-primary"></i> File Manager</span>
+  <input id="search" class="form-control d-none d-md-block w-25 me-3" type="search" placeholder="Search files">
+  <div class="dropdown">
+    <button class="btn btn-light dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-person-circle"></i> Admin</button>
+    <ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="#">Logout</a></li></ul>
+  </div>
+</nav>
+
+<div class="d-flex">
+  <aside class="offcanvas-lg offcanvas-start sidebar bg-white border-end flex-shrink-0" id="sidebar" tabindex="-1">
+    <div class="offcanvas-header">
+      <h5 class="offcanvas-title">Folders</h5>
+      <button class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body p-2">
+      <div class="list-group list-group-flush w-100">
+        <a class="list-group-item list-group-item-action border-0" href="#"><i class="bi bi-folder2-open"></i> uploads</a>
+        <a class="list-group-item list-group-item-action border-0 ps-4 active rounded" href="#"><i class="bi bi-folder"></i> images</a>
+        <a class="list-group-item list-group-item-action border-0 ps-4" href="#"><i class="bi bi-folder"></i> documents</a>
+      </div>
+    </div>
+  </aside>
+
+  <main class="flex-grow-1 p-3 p-md-4 min-w-0">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="#">uploads</a></li>
+        <li class="breadcrumb-item active">images</li>
+      </ol>
+    </nav>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#uploadModal"><i class="bi bi-upload"></i> Upload</button>
+      <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#folderModal"><i class="bi bi-folder-plus"></i> New Folder</button>
+      <div id="bulk" class="d-none ms-auto">
+        <span class="me-2 text-secondary"><span id="count">0</span> selected</span>
+        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i> Download</button>
+        <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal"><i class="bi bi-trash"></i> Delete</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th><input class="form-check-input" type="checkbox" id="checkAll" aria-label="Select all"></th>
+              <th>Name</th>
+              <th class="d-none d-md-table-cell">Size</th>
+              <th class="d-none d-md-table-cell">Modified</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="text-center text-secondary py-5 d-none">No files found</div>
+    </div>
+  </main>
+</div>
+
+<div class="modal fade" id="preview" tabindex="-1" aria-labelledby="pName">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header">
+      <h5 class="modal-title text-truncate" id="pName"></h5>
+      <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    </div>
+    <div class="modal-body">
+      <div class="ratio ratio-4x3 bg-body-secondary rounded mb-3">
+        <div class="d-flex align-items-center justify-content-center"><i id="pIcon" class="bi display-1 text-secondary"></i></div>
+      </div>
+      <dl class="row small mb-0">
+        <dt class="col-4">Size</dt><dd class="col-8" id="pSize"></dd>
+        <dt class="col-4">Modified</dt><dd class="col-8 mb-0" id="pDate"></dd>
+      </dl>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-secondary" id="copyUrl"><i class="bi bi-link-45deg"></i> Copy URL</button>
+      <button class="btn btn-primary"><i class="bi bi-download"></i> Download</button>
+    </div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="uploadModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Upload files</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">
+      <input class="form-control" type="file" multiple accept=".jpg,.jpeg,.png,.pdf,.docx,.xlsx">
+      <div class="form-text">JPG, PNG, PDF, DOCX, XLSX. Max 10 MB per file.</div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary">Upload</button></div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="folderModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">New folder</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><input class="form-control" placeholder="Folder name"></div>
+    <div class="modal-footer"><button class="btn btn-primary">Create</button></div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="renameModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Rename</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><input class="form-control" id="renameInput"></div>
+    <div class="modal-footer"><button class="btn btn-primary">Save</button></div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="deleteModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Delete</h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">This action cannot be undone.</div>
+    <div class="modal-footer">
+      <button class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+      <button class="btn btn-danger">Delete</button>
+    </div>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // Sample data. Replace with fetch('/api/files?path=images')
+  const files = [
+    { name: 'banner.jpg', size: '842 KB', date: '31 Dec 2026', icon: 'bi-file-earmark-image' },
+    { name: 'logo.png', size: '96 KB', date: '28 Dec 2026', icon: 'bi-file-earmark-image' },
+    { name: 'catalog.pdf', size: '2.4 MB', date: '20 Dec 2026', icon: 'bi-file-earmark-pdf' }
+  ];
+  const $ = id => document.getElementById(id);
+  const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  let current;
+
+  function render(list) {
+    $('rows').innerHTML = list.map(f => `
+      <tr data-name="${esc(f.name)}">
+        <td><input class="form-check-input row-check" type="checkbox" aria-label="Select"></td>
+        <td class="file-name"><i class="bi ${f.icon} me-2 text-primary"></i>${esc(f.name)}</td>
+        <td class="d-none d-md-table-cell">${f.size}</td>
+        <td class="d-none d-md-table-cell">${f.date}</td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-light" data-act="preview" aria-label="Preview"><i class="bi bi-eye"></i></button>
+          <button class="btn btn-sm btn-light" data-act="rename" aria-label="Rename"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-light text-danger" data-act="delete" aria-label="Delete"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`).join('');
+    $('empty').classList.toggle('d-none', list.length > 0);
+    updateBulk();
+  }
+
+  function updateBulk() {
+    const all = document.querySelectorAll('.row-check');
+    const n = document.querySelectorAll('.row-check:checked').length;
+    $('count').textContent = n;
+    $('bulk').classList.toggle('d-none', n === 0);
+    $('checkAll').checked = n > 0 && n === all.length;
+  }
+
+  $('rows').addEventListener('click', e => {
+    const tr = e.target.closest('tr');
+    if (!tr || e.target.matches('.row-check')) return;
+    current = files.find(f => f.name === tr.dataset.name);
+    const act = e.target.closest('[data-act]')?.dataset.act ?? (e.target.closest('.file-name') && 'preview');
+    if (act === 'preview') {
+      $('pName').textContent = current.name;
+      $('pSize').textContent = current.size;
+      $('pDate').textContent = current.date;
+      $('pIcon').className = `bi ${current.icon} display-1 text-secondary`;
+      bootstrap.Modal.getOrCreateInstance($('preview')).show();
+    } else if (act === 'rename') {
+      $('renameInput').value = current.name;
+      bootstrap.Modal.getOrCreateInstance($('renameModal')).show();
+    } else if (act === 'delete') {
+      bootstrap.Modal.getOrCreateInstance($('deleteModal')).show();
+    }
+  });
+  $('rows').addEventListener('change', updateBulk);
+  $('checkAll').addEventListener('change', e => {
+    document.querySelectorAll('.row-check').forEach(c => c.checked = e.target.checked);
+    updateBulk();
+  });
+  $('search').addEventListener('input', e => {
+    const q = e.target.value.toLowerCase();
+    render(files.filter(f => f.name.toLowerCase().includes(q)));
+  });
+  $('copyUrl').addEventListener('click', () =>
+    navigator.clipboard.writeText(`${location.origin}/uploads/images/${encodeURIComponent(current.name)}`));
+
+  render(files);
+</script>
+</body>
+</html>

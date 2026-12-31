@@ -55,6 +55,7 @@ export class TopNav {
     { label: 'Home', path: '/home' },
     { label: 'Pages', path: '/pages' },
     { label: 'Posts', path: '/posts' },
+    { label: 'Files', path: '/file-manager' },
   ];
 }
 

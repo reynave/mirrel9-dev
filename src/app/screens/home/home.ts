@@ -135,7 +135,8 @@ export class Home implements OnInit {
     {
       title: 'Uploads',
       description: 'Manage uploaded files and media.',
-      endpoint: '/api/v1/uploads',
+      endpoint: '/api/v1/files',
+      route: '/file-manager',
     },
   ];
 

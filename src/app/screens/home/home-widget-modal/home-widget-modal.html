@@ -129,6 +129,16 @@
             formControlName="img"
             placeholder="/upload/foto.jpg"
           />
+          <button
+            id="home-widget-img-upload"
+            type="button"
+            class="btn btn-sm btn-outline-secondary mt-1"
+            title="Pick an image from the file manager"
+            [disabled]="submitting() || fileManagerOpen()"
+            (click)="openFileManager()"
+          >
+            &#128193; Open File manager
+          </button>
           <div class="form-text">Image path or URL of the widget.</div>
         </div>
 

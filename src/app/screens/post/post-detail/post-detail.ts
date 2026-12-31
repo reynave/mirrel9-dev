@@ -22,6 +22,7 @@ import { goBack } from '../../../core/helpers/navigation';
 import { Post, PostStatus, PostUpdateRequest } from '../../../core/models/post.model';
 import { PostService } from '../../../core/services/post.service';
 import { UploadService } from '../../../core/services/upload.service';
+import { FileManagerModalService } from '../../file-manager/file-manager-modal.service';
 
 /** Label status post (1 = published, 0 = draft) untuk badge status. */
 const POST_STATUS_LABELS: Record<PostStatus, string> = {
@@ -116,6 +117,7 @@ const EMBEDDED_IMAGE_REPLACE_DELAY = 80;
 export class PostDetail implements OnInit {
   private readonly postService = inject(PostService);
   private readonly uploadService = inject(UploadService);
+  private readonly fileManagerModal = inject(FileManagerModalService);
   private readonly route = inject(ActivatedRoute);
   private readonly formBuilder = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
@@ -469,6 +471,31 @@ export class PostDetail implements OnInit {
         ? `${uploaded} image(s) uploaded, the rest failed: ${reason}`
         : `Failed to upload the clipboard image: ${reason}`,
     );
+  }
+
+  /**
+   * Tombol `📁 Open File manager` di bawah input `img` (mode edit) maupun di
+   * kartu info `Image` (tampilan baca, `#post-img-pick`): buka File Manager
+   * sebagai modal popup (`FileManagerModalService`, komponen `FileManager` yang
+   * sama dengan layar `/file-manager`), lalu isi `img` dengan URL relatif file
+   * yang dipilih (`/upload/images/banner.jpg` — format yang sama dengan
+   * placeholder input dan yang dipakai CMS server). Dialog ditutup tanpa
+   * memilih -> nilai input tidak berubah.
+   *
+   * Tampilan baca belum punya form, jadi memilih dari kartu info membuka mode
+   * edit dulu (`edit()` mengisi form dari post tersimpan) supaya URL pilihan
+   * ikut terkirim saat Save ditekan.
+   */
+  protected async openFileManager(): Promise<void> {
+    const picked = await this.fileManagerModal.open();
+    if (!picked) return;
+
+    if (!this.editing()) this.edit();
+    // `edit()` tidak membuka form saat post belum termuat atau sedang menyimpan.
+    if (!this.editing()) return;
+
+    this.form.controls.img.setValue(picked.url);
+    this.form.controls.img.markAsDirty();
   }
 
   protected reload(): void {

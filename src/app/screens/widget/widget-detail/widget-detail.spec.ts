@@ -10,6 +10,8 @@ import type Quill from 'quill';
 import { environment } from '../../../../environments/environment';
 import { Widget } from '../../../core/models/widget.model';
 import { ClipboardUpload } from '../../../core/models/upload.model';
+import { FileEntry } from '../../../core/models/file.model';
+import { FileManagerModalService } from '../../file-manager/file-manager-modal.service';
 import { WidgetDetail } from './widget-detail';
 
 const WIDGETS_URL = `${environment.apiUrl}/widgets`;
@@ -48,6 +50,20 @@ function makePasteEvent(payload: { files?: File[]; html?: string }): Event {
 /** Stand-in for the pages screens: the widget detail only links to them. */
 @Component({ selector: 'app-pages-stub', template: '<p>pages</p>' })
 class PagesStub {}
+
+/** File yang dikembalikan `FileManagerModalService.open()` setelah pemakai memilih. */
+function pickedFile(): FileEntry {
+  return {
+    name: 'banner.jpg',
+    path: 'images/banner.jpg',
+    folder: 'images',
+    extension: 'jpg',
+    mime: 'image/jpeg',
+    size: 862208,
+    modified: '2026-12-31 10:20:00',
+    url: '/upload/images/banner.jpg',
+  };
+}
 
 @Component({ selector: 'app-pages-detail-stub', template: '<p>page detail</p>' })
 class PagesDetailStub {}
@@ -366,6 +382,59 @@ describe('WidgetDetail', () => {
     expect(root.querySelector('#widget-content .ql-toolbar .ql-bold')).not.toBeNull();
     expect(readContent(editor)).toBe('<p>Halo</p>');
     expect((root.querySelector('#widget-save') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('fills the image field with the URL of the file chosen in the file manager', async () => {
+    const fileManager = TestBed.inject(FileManagerModalService);
+    const open = vi.spyOn(fileManager, 'open').mockResolvedValue(pickedFile());
+
+    const harness = await RouterTestingHarness.create();
+    const root = await openWidget(harness, '/widgets/31');
+    flushWidget();
+    await settle(harness);
+    await startEditing(harness, root);
+
+    (root.querySelector('#widget-img-upload') as HTMLButtonElement).click();
+    await settle(harness);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    // URL relatif dari FileEntry (`/upload/...`), format yang sama dengan placeholder input.
+    expect(readInput(root, '#widget-img')).toBe('/upload/images/banner.jpg');
+  });
+
+  it('keeps the current image when the file manager is closed without choosing', async () => {
+    const fileManager = TestBed.inject(FileManagerModalService);
+    vi.spyOn(fileManager, 'open').mockResolvedValue(null);
+
+    const harness = await RouterTestingHarness.create();
+    const root = await openWidget(harness, '/widgets/31');
+    flushWidget();
+    await settle(harness);
+    await startEditing(harness, root);
+
+    (root.querySelector('#widget-img-upload') as HTMLButtonElement).click();
+    await settle(harness);
+
+    expect(readInput(root, '#widget-img')).toBe('/uploads/foto.jpg');
+  });
+
+  it('opens edit mode with the chosen image when picking from the read-only card', async () => {
+    const fileManager = TestBed.inject(FileManagerModalService);
+    const open = vi.spyOn(fileManager, 'open').mockResolvedValue(pickedFile());
+
+    const harness = await RouterTestingHarness.create();
+    const root = await openWidget(harness, '/widgets/31');
+    flushWidget();
+    await settle(harness);
+    // Tampilan baca: form belum dirender, jadi pilihan harus membuka mode edit dulu.
+    expect(root.querySelector('#widget-form')).toBeNull();
+
+    (root.querySelector('#widget-img-pick') as HTMLButtonElement).click();
+    await settle(harness);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('#widget-form')).not.toBeNull();
+    expect(readInput(root, '#widget-img')).toBe('/upload/images/banner.jpg');
   });
 
   it('requires a category and skips the PUT when it is blank', async () => {

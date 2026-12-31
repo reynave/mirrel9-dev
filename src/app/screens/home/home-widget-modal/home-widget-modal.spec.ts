@@ -6,9 +6,11 @@ import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { QuillEditorComponent } from 'ngx-quill';
 import type Quill from 'quill';
 import { environment } from '../../../../environments/environment';
+import { FileEntry } from '../../../core/models/file.model';
 import { ClipboardUpload } from '../../../core/models/upload.model';
 import { Widget } from '../../../core/models/widget.model';
 import { SitePreviewService } from '../../../core/services/site-preview.service';
+import { FileManagerModalService } from '../../file-manager/file-manager-modal.service';
 import { HOME_WIDGET_MODAL_ID, HomeWidgetModal } from './home-widget-modal';
 
 const WIDGETS_URL = `${environment.apiUrl}/widgets`;
@@ -42,6 +44,20 @@ function makePasteEvent(payload: { files?: File[]; html?: string }): Event {
   });
 
   return event;
+}
+
+/** File returned by `FileManagerModalService.open()` after the user picks one. */
+function pickedFile(): FileEntry {
+  return {
+    name: 'banner.jpg',
+    path: 'images/banner.jpg',
+    folder: 'images',
+    extension: 'jpg',
+    mime: 'image/jpeg',
+    size: 862208,
+    modified: '2026-12-31 10:20:00',
+    url: '/upload/images/banner.jpg',
+  };
 }
 
 function makeWidget(overrides: Partial<Widget> = {}): Widget {
@@ -458,6 +474,58 @@ describe('HomeWidgetModal', () => {
       data: makeWidget(),
     });
     await settle(fixture);
+  });
+
+  it('fills the image field with the URL of the file chosen in the file manager', async () => {
+    const fileManager = TestBed.inject(FileManagerModalService);
+    const open = vi.spyOn(fileManager, 'open').mockResolvedValue(pickedFile());
+    const { fixture, root } = await renderLoaded();
+
+    (root.querySelector('#home-widget-img-upload') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    expect(open).toHaveBeenCalledTimes(1);
+    // Relative URL from FileEntry (`/upload/...`), the format the input placeholder expects.
+    expect(readInput(root, '#home-widget-img')).toBe('/upload/images/banner.jpg');
+  });
+
+  it('keeps the current image when the file manager is closed without choosing', async () => {
+    const fileManager = TestBed.inject(FileManagerModalService);
+    vi.spyOn(fileManager, 'open').mockResolvedValue(null);
+    const { fixture, root } = await renderLoaded();
+
+    (root.querySelector('#home-widget-img-upload') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    expect(readInput(root, '#home-widget-img')).toBe('/uploads/foto.jpg');
+  });
+
+  it('ignores Ctrl+S while the file manager dialog is open on top of the modal', async () => {
+    const fileManager = TestBed.inject(FileManagerModalService);
+    let closeDialog: (value: FileEntry | null) => void = () => {};
+    vi.spyOn(fileManager, 'open').mockReturnValue(
+      new Promise<FileEntry | null>((resolve) => {
+        closeDialog = resolve;
+      }),
+    );
+    const { fixture, root } = await renderLoaded();
+    await editorOf(fixture);
+
+    const pickButton = root.querySelector('#home-widget-img-upload') as HTMLButtonElement;
+    pickButton.click();
+    await settle(fixture);
+    // Disabled while the dialog is on top, so a second click cannot open another one.
+    expect(pickButton.disabled).toBe(true);
+
+    const shortcut = pressSaveShortcut();
+    await settle(fixture);
+    expect(shortcut.defaultPrevented).toBe(false);
+    httpMock.expectNone((request) => request.method === 'PUT');
+
+    closeDialog(null);
+    await settle(fixture);
+    expect(pickButton.disabled).toBe(false);
+    expect(readInput(root, '#home-widget-img')).toBe('/uploads/foto.jpg');
   });
 
   it('closes the modal with dismiss() so the opener changes nothing', async () => {

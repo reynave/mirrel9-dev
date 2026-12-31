@@ -1,0 +1,10 @@
+/*
+ * Body dialog: kolom flex supaya panel `app-file-manager` (host-nya `flex: 1 1
+ * auto`) mengisi tinggi minimum dialog dan sidebar folder ikut memanjang. Daftar
+ * file yang panjang tetap scroll di dalam `.modal-body` (`scrollable: true`).
+ */
+.fm-dialog-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 60vh;
+}

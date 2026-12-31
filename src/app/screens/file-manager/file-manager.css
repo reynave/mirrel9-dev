@@ -1,0 +1,51 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.fm-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Sidebar folder: di layar >= lg selalu tampil, di bawahnya buka/tutup lewat tombol Folders. */
+.fm-sidebar {
+  display: none;
+  width: 100%;
+}
+
+.fm-sidebar.show {
+  display: block;
+}
+
+@media (min-width: 992px) {
+  .fm-sidebar {
+    display: block;
+    width: 240px;
+  }
+}
+
+/* Folder anak (uploads/images) diindentasi seperti tree pada desain. */
+.fm-folder-child {
+  padding-left: 2rem;
+}
+
+.fm-search {
+  max-width: 16rem;
+}
+
+.fm-check {
+  width: 2.5rem;
+}
+
+/* Nama file panjang dibungkus supaya tidak melebarkan tabel di layar kecil. */
+.fm-name {
+  word-break: break-word;
+  min-width: 12rem;
+}
+
+.fm-main {
+  min-width: 0;
+}

@@ -76,6 +76,7 @@ src/
       models/post.model.ts       # Post, PostListQuery/Response/Result (relasi post.pagesId = pages.id)
       models/widget.model.ts     # Widget, WidgetListQuery/Response/Result (relasi widget.pagesId = pages.id)
       models/upload.model.ts     # ClipboardUploadRequest, ClipboardUpload (editor uploads)
+      models/file.model.ts       # FileEntry, FileFolder, FileListResult, File*Request/Result (file manager)
       services/auth.service.ts   # login/fetchProfile/logout + saveWebsiteSession/clearWebsiteSession + session signals
       services/site-preview.service.ts # preview URL signals: `url` (src iframe Home) + `currentUrl` (laporan postMessage) -> `URL: ...` di top-nav
       services/page.service.ts   # /pages CRUD + /pages/:id/posts + /pages/:id/widgets + /themes
@@ -83,6 +84,8 @@ src/
       services/widget.service.ts # /widgets/:id (detail/update widget untuk layar edit)
       services/upload.service.ts # /uploads/clipboard (paste gambar editor)
       services/upload.service.spec.ts
+      services/file.service.ts   # /files (file manager: folders, list, upload, createFolder, rename, remove, fileUrl)
+      services/file.service.spec.ts
       interceptors/auth.interceptor.ts
       guards/auth.guard.ts, guest.guard.ts
       helpers/api-error.ts       # apiErrorMessage(), isUnauthorizedError()
@@ -104,6 +107,22 @@ src/
                home-widget-modal/home-widget-modal.ts | .html | .css | .spec.ts
                # modal content for that button: edits widget #22 — form for title, h1..h6, img,
                # href + Quill `content`; loads `GET /widgets/22` and saves with `PUT /widgets/22`
+      file-manager/
+               file-manager.ts | file-manager.html | file-manager.css | file-manager.spec.ts
+               # upload/media manager (route `/file-manager`) backed by `/api/v1/files`;
+               # Ctrl+V pastes an image/file straight into the open folder
+               # (FileService, `server/public/upload`): sidebar folder tree, breadcrumb,
+               # search, upload / new folder / rename / delete / preview modals; the UI
+               # labels the storage root `uploads` and `toApiFolder()`/`toUiFolder()` map
+               # it to the API-relative path (`uploads/images` <-> `images`)
+               # `pickMode` input + `picked` output let another screen pick a file
+               file-manager-dialog.ts | file-manager-dialog.html | file-manager-dialog.css
+               # the same panel inside an ng-bootstrap modal (header + `Choose` per row);
+               # `modal.close(FileEntry)` on Choose, `dismiss()` on Close/Esc
+               file-manager-modal.service.ts | file-manager-modal.service.spec.ts
+               # `FileManagerModalService.open(): Promise<FileEntry | null>` — inject it in
+               # any screen (`post-detail`, `widget-detail` do), then set the form field to
+               # `picked.url` (`/upload/images/banner.jpg`); `null` = closed without choosing
       pages/   pages.ts  | pages.html  | pages.css  | pages.spec.ts
                # list screen (table + filters + status toggle + delete + Add Page modal)
                pages-create/pages-create.ts | pages-create.html | pages-create.css
@@ -194,7 +213,20 @@ The source of truth for the API contract lives in `../server/system/router/api/`
 feature.
 
 - All endpoints live under `/api/v1` (`../server/system/router/api/index.js`):
-  `/health`, `/auth`, `/pages`, `/posts`, `/widgets`, `/themes`, `/cms`, `/uploads`.
+  `/health`, `/auth`, `/pages`, `/posts`, `/widgets`, `/themes`, `/cms`, `/uploads`, `/files`.
+- `/files` is the file manager on `../server/public/upload` (filesystem is the source of truth,
+  no database table; admin/editor only). `GET /files/folders` -> `data: [{ name, path }]` (every
+  folder below the root, root excluded); `GET /files?folder=images` -> `data: FileEntry[]` +
+  `meta: { folder, total }` (unknown folder `404`); `POST /files` (multipart `files` 1..10 x 10 MB,
+  jpg/jpeg/png/pdf/docx/xlsx, plus text part `folder`) -> `201` + the stored entries (collisions
+  become `name-2.ext`); `POST /files/folders` `{ folder?, name }` -> `201` `{ name, path }`;
+  `PUT /files` `{ folder?, name, newName }` (extension must stay allowed); `DELETE /files`
+  `{ folder?, names[] }` with the body -> `data: { deleted, missing }`. `folder` is relative to the
+  storage root (`''`/omitted = root) and `FileEntry` is
+  `{ name, path, folder, extension, mime, size, modified, url }` with `url = '/upload/<path>'`;
+  resolve that URL against the API origin in dev (`FileService.fileUrl()`), because the CMS runs on
+  `:4200` while the files are served by `:3000`. Errors: `400`/`404`/`409`/`413`/`422` (see
+  `../server/AI-AGENT/agent-server.md` section 9).
 - `GET /pages/:id/posts` (`../server/system/router/api/page.router.js`, `pageController.posts`) is
   the 1-to-many relation `pages.id = post.pagesId`: query `page`, `limit` (1-100, default 10),
   `search`, `status` (`0|1|all`), `category`, `usersGroupId`; guests only see `status = 1` posts of
@@ -464,19 +496,20 @@ ariaLabelledBy: 'post-create-heading' })`) like `Add Page`; there is no `/posts/
 
 ## 7. Current routes (`src/app/app.routes.ts`)
 
-| Path                     | Component     | Guard        | Notes                                                                                                      |
-| ------------------------ | ------------- | ------------ | ---------------------------------------------------------------------------------------------------------- |
-| `''`                     | —             | —            | redirects to `/home`                                                                                       |
-| `login`                  | `Login`       | `guestGuard` | login form (no top navigator)                                                                              |
-| `logout`                 | `Logout`      | —            | calls the logout API then redirects to `/login?loggedOut=1` (no top navigator)                             |
-| `''` (layout)            | `Layout`      | `authGuard`  | authenticated shell: global `<app-top-nav />` + `<router-outlet />`                                        |
-| `home` (child)           | `Home`        | via parent   | user profile + CMS module placeholders                                                                     |
-| `pages` (child)          | `Pages`       | via parent   | pages table: search/status filter, 3-state toggle, delete, `Add Page` modal (`PagesCreate`)                |
-| `pages/:id/edit` (child) | `PagesDetail` | via parent   | edit-page form (`Edit` button), loads `GET /pages/:id`                                                     |
-| `posts` (child)          | `PostList`    | via parent   | posts table: search/status filter, pagination, `Add Post` modal (`PostCreate`), title link to `/posts/:id` |
-| `posts/:id` (child)      | `PostDetail`  | via parent   | post detail (`Open`/title link from `/posts`), loads `GET /posts/:id`                                      |
-| `widgets/:id` (child)    | `WidgetDetail`| via parent   | widget detail/edit (title link in `/pages/:id/edit`), loads `GET /widgets/:id`                            |
-| `**`                     | —             | —            | redirects to `/home`                                                                                       |
+| Path                     | Component      | Guard        | Notes                                                                                                                                                                                                                                                                     |
+| ------------------------ | -------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `''`                     | —              | —            | redirects to `/home`                                                                                                                                                                                                                                                      |
+| `login`                  | `Login`        | `guestGuard` | login form (no top navigator)                                                                                                                                                                                                                                             |
+| `logout`                 | `Logout`       | —            | calls the logout API then redirects to `/login?loggedOut=1` (no top navigator)                                                                                                                                                                                            |
+| `''` (layout)            | `Layout`       | `authGuard`  | authenticated shell: global `<app-top-nav />` + `<router-outlet />`                                                                                                                                                                                                       |
+| `home` (child)           | `Home`         | via parent   | user profile + CMS module placeholders                                                                                                                                                                                                                                    |
+| `pages` (child)          | `Pages`        | via parent   | pages table: search/status filter, 3-state toggle, delete, `Add Page` modal (`PagesCreate`)                                                                                                                                                                               |
+| `pages/:id/edit` (child) | `PagesDetail`  | via parent   | edit-page form (`Edit` button), loads `GET /pages/:id`                                                                                                                                                                                                                    |
+| `posts` (child)          | `PostList`     | via parent   | posts table: search/status filter, pagination, `Add Post` modal (`PostCreate`), title link to `/posts/:id`                                                                                                                                                                |
+| `posts/:id` (child)      | `PostDetail`   | via parent   | post detail (`Open`/title link from `/posts`), loads `GET /posts/:id`                                                                                                                                                                                                     |
+| `file-manager` (child)   | `FileManager`  | via parent   | media manager on `/api/v1/files` (`server/public/upload`): folder tree + breadcrumb, search, upload/new folder/rename/delete/preview modals, `Copy URL`, Ctrl+V paste uploads into the open folder; also openable as a modal popup anywhere via `FileManagerModalService` |
+| `widgets/:id` (child)    | `WidgetDetail` | via parent   | widget detail/edit (title link in `/pages/:id/edit`), loads `GET /widgets/:id`                                                                                                                                                                                            |
+| `**`                     | —              | —            | redirects to `/home`                                                                                                                                                                                                                                                      |
 
 All routes use lazy `loadComponent` and `title: '<Name> | Mirrel9 CMS'`. Private pages are children
 of the layout route (`path: ''`), so `canActivate: [authGuard]` on the parent protects every child
@@ -518,7 +551,7 @@ and every child automatically gets the global top navigator. Screens outside the
     `{ provide: NgbActiveModal, useValue: { close: vi.fn(), dismiss: vi.fn() } }`.
   - **Modal data**: `@ng-bootstrap/ng-bootstrap` v20 has **no** `inputs` option on `NgbModalOptions`,
     so data is passed with `injector: Injector.create({ providers: [{ provide: TOKEN, useValue }],
-    parent: this.injector })` and read inside the modal with `inject(TOKEN)` (see
+parent: this.injector })` and read inside the modal with `inject(TOKEN)` (see
     `POST_CREATE_PAGES_ID` / `WIDGET_CREATE_PAGES_ID`). In standalone specs, provide the token in
     `TestBed.configureTestingModule` (after `TestBed.resetTestingModule()` when only one test needs it).
 - Every new feature must have at least a happy-path and an error-path spec, with a clean
@@ -538,12 +571,25 @@ and every child automatically gets the global top navigator. Screens outside the
 5. Handle errors with `apiErrorMessage(error, '<fallback>')`; use signals for loading/submitting
    state; use `firstValueFrom` for one-shot requests.
 6. Add the new screen to the global top navigator (`navItems` in `shared/top-nav/top-nav.ts`) and to
-   the module cards in `home.ts` (`/widgets` and `/uploads` are still placeholders). Detail
+   the module cards in `home.ts` (`/widgets` is still a placeholder; `Uploads` links to
+   `/file-manager`). Detail
    screens opened from a list (like `pages-detail` at `/pages/:id/edit`) and modal contents (like
    `pages-create` or `post-create`) do not need their own nav entry.
 7. Write specs (happy path + error path), then run `npx ng test --watch=false` and `npm run build`.
 8. If the module requires specific roles, check `auth.user()?.role` (or add a dedicated guard) to
    match the server's `authorize(...)` rules.
+
+**File / image fields:** any screen can offer the File Manager as a modal popup instead of only a
+text input. Inject `FileManagerModalService` (from `screens/file-manager/`), call
+`await open()`, and write `picked.url` (`/upload/images/banner.jpg`) into the form control when a
+file was chosen (`null` = closed without choosing, keep the current value). Working examples:
+`post-detail` (`#post-img-upload` under the form input, `#post-img-pick` on the read-only `Image`
+info row) and `widget-detail` (`#widget-img-upload`, `#widget-img-pick`). There is no form in the
+read-only view, so `openFileManager()` opens edit mode first (`edit()` refills the form from the
+stored record) before writing the picked URL — the change is only sent to the server on Save.
+`home-widget-modal` (`#home-widget-img-upload`) is itself opened through `NgbModal`, so the dialog
+stacks on top of it; that modal also ignores its `Ctrl+S` shortcut while the dialog is open
+(`fileManagerOpen()`), so browsing files cannot save the widget by accident.
 
 ## 10. Pitfalls & important notes
 
@@ -565,7 +611,7 @@ and every child automatically gets the global top navigator. Screens outside the
   container, the navigator stops sticking over that container.
 - **Home iframe preview**: `home.html` embeds the website (dev: `http://localhost:3000`, the sibling
   Express server) with `<iframe #siteFrame class="site-frame" [src]="siteUrl()" (load)="onFrameLoad()"
-  allow="fullscreen; clipboard-write" allowfullscreen>`. The `src` comes from
+allow="fullscreen; clipboard-write" allowfullscreen>`. The `src` comes from
   `SitePreviewService.url()` (`core/services/site-preview.service.ts`, a signal whose default is
   `environment.siteUrl`; `setUrl()` lets another screen point the preview at a page). Because `[src]`
   on an `<iframe>` is sanitized in `SecurityContext.RESOURCE_URL`, `Home.siteUrl()` wraps the value in
@@ -629,7 +675,7 @@ and every child automatically gets the global top navigator. Screens outside the
   called with the clicked widget id by `onPreviewMessage` when the website inside the iframe posts
   `{ type: 'mirrel9:open-widget-request', id }` (see the iframe preview notes above) — which opens the
   ng-bootstrap 20 modal `HomeWidgetModal` with `NgbModal.open(HomeWidgetModal, { centered: true,
-  ariaLabelledBy: 'home-widget-modal-heading', injector })`. The id travels through the injector
+ariaLabelledBy: 'home-widget-modal-heading', injector })`. The id travels through the injector
   (`Injector.create({ providers: [{ provide: HOME_WIDGET_MODAL_ID, useValue: widgetId }], parent })`)
   because ng-bootstrap v20 has no `inputs` option in `open()`. The modal loads its own data with
   `WidgetService.detail(id)` (`GET /widgets/:id`, admin/editor only) and shows the row info read-only
@@ -651,7 +697,7 @@ and every child automatically gets the global top navigator. Screens outside the
   `ngb-alert`; `Reload` (`#home-widget-reload`) re-fetches `GET /widgets/:id`. In specs, set
   `TestBed.inject(NgbModalConfig).animation = false`, drive open/close with `ApplicationRef.tick()`
   (the modal markup lives in `document.body`, outside the fixture), poll for `#home-widget-content
-  .ql-editor` (Quill loads async) and remove `ngb-modal-window, ngb-modal-backdrop` in `afterEach`.
+.ql-editor` (Quill loads async) and remove `ngb-modal-window, ngb-modal-backdrop` in `afterEach`.
 - **Quill (`ngx-quill`)**: `quill` is fetched with a dynamic `import()` inside the library, so it
   lands in its own lazy chunk and needs no `provideQuillConfig` at boot. `quill-delta` is CommonJS
   and is allowed via `allowedCommonJsDependencies` in `angular.json`. In specs, `quill-editor`

@@ -22,6 +22,7 @@ import { goBack } from '../../../core/helpers/navigation';
 import { Widget, WidgetStatus, WidgetUpdateRequest } from '../../../core/models/widget.model';
 import { UploadService } from '../../../core/services/upload.service';
 import { WidgetService } from '../../../core/services/widget.service';
+import { FileManagerModalService } from '../../file-manager/file-manager-modal.service';
 
 /** Label status widget (1 = aktif/tampil di situs, 0 = nonaktif) untuk badge status. */
 const WIDGET_STATUS_LABELS: Record<WidgetStatus, string> = {
@@ -116,6 +117,7 @@ const EMBEDDED_IMAGE_REPLACE_DELAY = 80;
 export class WidgetDetail implements OnInit {
   private readonly widgetService = inject(WidgetService);
   private readonly uploadService = inject(UploadService);
+  private readonly fileManagerModal = inject(FileManagerModalService);
   private readonly route = inject(ActivatedRoute);
   private readonly formBuilder = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
@@ -460,6 +462,29 @@ export class WidgetDetail implements OnInit {
         ? `${uploaded} image(s) uploaded, the rest failed: ${reason}`
         : `Failed to upload the clipboard image: ${reason}`,
     );
+  }
+
+  /**
+   * Tombol `📁 Open File manager` di bawah input `img` (mode edit) maupun di
+   * kartu info `Image` (tampilan baca, `#widget-img-pick`): buka File Manager
+   * sebagai modal popup (`FileManagerModalService`), lalu isi `img` dengan URL
+   * relatif file yang dipilih (`/upload/images/banner.jpg`). Dialog ditutup
+   * tanpa memilih -> nilai input tidak berubah.
+   *
+   * Tampilan baca belum punya form, jadi memilih dari kartu info membuka mode
+   * edit dulu (`edit()` mengisi form dari widget tersimpan) supaya URL pilihan
+   * ikut terkirim saat Save ditekan.
+   */
+  protected async openFileManager(): Promise<void> {
+    const picked = await this.fileManagerModal.open();
+    if (!picked) return;
+
+    if (!this.editing()) this.edit();
+    // `edit()` tidak membuka form saat widget belum termuat atau sedang menyimpan.
+    if (!this.editing()) return;
+
+    this.form.controls.img.setValue(picked.url);
+    this.form.controls.img.markAsDirty();
   }
 
   protected reload(): void {

@@ -71,6 +71,7 @@ describe('TopNav', () => {
     expect(links).toContainEqual({ label: 'Home', href: '/home' });
     expect(links).toContainEqual({ label: 'Pages', href: '/pages' });
     expect(links).toContainEqual({ label: 'Posts', href: '/posts' });
+    expect(links).toContainEqual({ label: 'Files', href: '/file-manager' });
     expect(links).toContainEqual({ label: 'Logout', href: '/logout' });
   });
 
@@ -158,7 +159,7 @@ describe('TopNav', () => {
     const root = fixture.nativeElement as HTMLElement;
 
     expect(root.querySelector('.navbar-text')?.textContent?.trim() ?? '').toBe('');
-    expect(root.querySelectorAll('.nav-link').length).toBe(3);
+    expect(root.querySelectorAll('.nav-link').length).toBe(4);
     expect(root.textContent).toContain('Logout');
   });
 });

@@ -16,10 +16,12 @@ import type Toolbar from 'quill/modules/toolbar';
 import { firstValueFrom } from 'rxjs';
 import { apiErrorMessage } from '../../../core/helpers/api-error';
 import { formatDateTime } from '../../../core/helpers/date';
+import { FileEntry } from '../../../core/models/file.model';
 import { Widget, WidgetStatus, WidgetUpdateRequest } from '../../../core/models/widget.model';
 import { SitePreviewService } from '../../../core/services/site-preview.service';
 import { UploadService } from '../../../core/services/upload.service';
 import { WidgetService } from '../../../core/services/widget.service';
+import { FileManagerModalService } from '../../file-manager/file-manager-modal.service';
 
 /**
  * Data token for the Home widget modal: the widget id (`widget.id`) loaded through
@@ -108,6 +110,12 @@ const EMBEDDED_IMAGE_REPLACE_DELAY = 80;
  * `Close` / the X button call `activeModal.dismiss('close')`; the modal returns no result
  * to Home (the Home screen does not display widget data) — the only effect on the Home
  * screen is `SitePreviewService.reload()` after a successful save.
+ *
+ * The `img` field has a `📁 Open File manager` button (`#home-widget-img-upload`) that opens
+ * `FileManagerModalService` on top of this modal and writes the chosen file's relative URL
+ * (`/upload/images/banner.jpg`) into `img`; a dismissed dialog (`null`) leaves the input as
+ * it is. While the dialog is open (`fileManagerOpen()`) the `Ctrl+S` shortcut is ignored so
+ * browsing files cannot save the widget by accident.
  */
 @Component({
   selector: 'app-home-widget-modal',
@@ -119,6 +127,8 @@ const EMBEDDED_IMAGE_REPLACE_DELAY = 80;
 export class HomeWidgetModal implements OnInit {
   private readonly widgetService = inject(WidgetService);
   private readonly uploadService = inject(UploadService);
+  /** File Manager dialog opened on top of this modal by the `img` picker button. */
+  private readonly fileManagerModal = inject(FileManagerModalService);
   /** Preview iframe on the Home screen; asked to reload the page after the widget is saved. */
   private readonly preview = inject(SitePreviewService);
   private readonly activeModal = inject(NgbActiveModal);
@@ -136,9 +146,12 @@ export class HomeWidgetModal implements OnInit {
    * the listener is attached to `document` in the capture phase so it still works while
    * focus is in an input or the Quill editor, and it is only active once the modal holds
    * data (`widget()`). `preventDefault()` blocks the browser "Save Page" dialog.
+   *
+   * The shortcut is ignored while the File Manager dialog is open on top of this modal
+   * (`fileManagerOpen()`), so browsing files cannot save the widget by accident.
    */
   private readonly onSaveShortcut = (event: KeyboardEvent): void => {
-    if (!this.widget() || this.submitting()) return;
+    if (!this.widget() || this.submitting() || this.fileManagerOpen()) return;
 
     const isSaveKey =
       (event.ctrlKey || event.metaKey) &&
@@ -171,6 +184,11 @@ export class HomeWidgetModal implements OnInit {
   protected readonly uploadingImages = signal(false);
   /** Success message for clipboard image uploads below the editor. */
   protected readonly uploadMessage = signal<string | null>(null);
+  /**
+   * The File Manager dialog is open on top of this modal; disables the `img` picker button
+   * and the `Ctrl+S` save shortcut until a file is chosen or the dialog is closed.
+   */
+  protected readonly fileManagerOpen = signal(false);
   protected readonly widget = signal<Widget | null>(null);
 
   /** MySQL datetime -> local label; the implementation lives in `core/helpers/date.ts`. */
@@ -279,6 +297,31 @@ export class HomeWidgetModal implements OnInit {
     if (this.submitting()) return;
 
     this.activeModal.dismiss('close');
+  }
+
+  /**
+   * Button `📁 Open File manager` under the `img` input: open the File Manager as a
+   * modal popup on top of this modal (`FileManagerModalService`, the same `FileManager`
+   * used by the `/file-manager` screen), then write the chosen file's relative URL
+   * (`/upload/images/banner.jpg`) into `img`. Closing the dialog without choosing
+   * (`null`) leaves the input untouched.
+   */
+  protected async openFileManager(): Promise<void> {
+    if (this.submitting() || this.fileManagerOpen()) return;
+
+    this.fileManagerOpen.set(true);
+
+    let picked: FileEntry | null = null;
+    try {
+      picked = await this.fileManagerModal.open();
+    } finally {
+      this.fileManagerOpen.set(false);
+    }
+
+    if (!picked) return;
+
+    this.form.controls.img.setValue(picked.url);
+    this.form.controls.img.markAsDirty();
   }
 
   /**

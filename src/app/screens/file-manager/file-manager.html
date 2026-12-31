@@ -1,0 +1,436 @@
+<div class="d-flex flex-column flex-lg-row fm-shell">
+  <aside class="fm-sidebar bg-body-tertiary border-end flex-shrink-0" [class.show]="sidebarOpen()">
+    <h2 class="h6 text-uppercase text-secondary px-3 pt-3 pb-2 mb-0">Folders</h2>
+    <div class="list-group list-group-flush px-2 pb-2">
+      @for (folder of folders(); track folder) {
+        <button
+          type="button"
+          class="list-group-item list-group-item-action border-0 rounded text-start text-truncate"
+          [class.active]="folder === currentPath()"
+          [class.fm-folder-child]="folderDepth(folder) > 0"
+          (click)="openFolder(folder)"
+        >
+          <i
+            class="bi me-1"
+            [class.bi-folder2-open]="folder === currentPath()"
+            [class.bi-folder2]="folder !== currentPath()"
+          ></i>
+          {{ folderLabel(folder) }}
+        </button>
+      }
+    </div>
+  </aside>
+
+  <main class="flex-grow-1 fm-main p-3 p-md-4">
+    <div class="mb-3">
+      @if (!pickMode()) {
+        <h1 class="h4 mb-1">File Manager</h1>
+        <p class="text-secondary small mb-0">
+          Files are stored on the server under <code>server/public/upload</code>.
+        </p>
+      }
+      <p id="fm-paste-hint" class="text-secondary small mb-0">
+        Tip: press <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste an image or file from the clipboard into
+        the open folder.
+      </p>
+    </div>
+
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb">
+        @for (crumb of breadcrumb(); track crumb.path; let last = $last) {
+          <li class="breadcrumb-item" [class.active]="last">
+            @if (last) {
+              {{ crumb.label }}
+            } @else {
+              <button
+                type="button"
+                class="btn btn-link p-0 align-baseline"
+                (click)="openFolder(crumb.path)"
+              >
+                {{ crumb.label }}
+              </button>
+            }
+          </li>
+        }
+      </ol>
+    </nav>
+
+    @if (successMessage(); as message) {
+      <ngb-alert type="success" [dismissible]="true" (closed)="successMessage.set(null)">
+        {{ message }}
+      </ngb-alert>
+    }
+    @if (infoMessage(); as message) {
+      <ngb-alert type="info" [dismissible]="true" (closed)="infoMessage.set(null)">
+        {{ message }}
+      </ngb-alert>
+    }
+    @if (errorMessage(); as error) {
+      <ngb-alert type="danger" [dismissible]="true" (closed)="errorMessage.set(null)">
+        {{ error }}
+      </ngb-alert>
+    }
+
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <button
+        id="fm-toggle-sidebar"
+        type="button"
+        class="btn btn-light d-lg-none"
+        (click)="toggleSidebar()"
+      >
+        Folders
+      </button>
+
+      <input
+        id="fm-search"
+        type="search"
+        class="form-control fm-search"
+        placeholder="Search files"
+        aria-label="Search files"
+        [value]="search()"
+        (input)="onSearchInput($event)"
+      />
+
+      <button
+        id="fm-upload"
+        type="button"
+        class="btn btn-primary"
+        (click)="openUpload(uploadModal)"
+      >
+        Upload
+      </button>
+      <button
+        id="fm-new-folder"
+        type="button"
+        class="btn btn-outline-secondary"
+        (click)="openFolderModal(folderModal)"
+      >
+        New Folder
+      </button>
+
+      @if (selectedCount() > 0) {
+        <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+          <span class="small text-secondary">{{ selectedCount() }} selected</span>
+          <button
+            id="fm-download-selected"
+            type="button"
+            class="btn btn-sm btn-outline-secondary"
+            (click)="downloadSelected()"
+          >
+            Download
+          </button>
+          <button
+            id="fm-delete-selected"
+            type="button"
+            class="btn btn-sm btn-outline-danger"
+            (click)="openBulkDelete(deleteModal)"
+          >
+            Delete
+          </button>
+        </div>
+      }
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="table-responsive">
+        <table id="fm-table" class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th scope="col" class="fm-check">
+                <input
+                  id="fm-check-all"
+                  type="checkbox"
+                  class="form-check-input"
+                  aria-label="Select all files"
+                  [checked]="allSelected()"
+                  [indeterminate]="partiallySelected()"
+                  (change)="toggleAll($event)"
+                />
+              </th>
+              <th scope="col">Name</th>
+              <th scope="col" class="d-none d-md-table-cell">Size</th>
+              <th scope="col" class="d-none d-md-table-cell">Modified</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (loading()) {
+              <tr>
+                <td colspan="5" class="text-center text-secondary py-4">Loading files...</td>
+              </tr>
+            } @else {
+              @for (file of visibleFiles(); track file.name) {
+                <tr>
+                  <td class="fm-check">
+                    <input
+                      type="checkbox"
+                      class="form-check-input"
+                      [id]="'fm-check-' + file.name"
+                      [attr.aria-label]="'Select ' + file.name"
+                      [checked]="isSelected(file.name)"
+                      (change)="toggleSelection(file.name, $event)"
+                    />
+                  </td>
+                  <td class="fm-name">
+                    <span class="badge text-bg-light border me-2">{{ extension(file) }}</span>
+                    <button
+                      type="button"
+                      class="btn btn-link p-0 align-baseline fw-semibold text-decoration-none"
+                      [id]="'fm-open-' + file.name"
+                      (click)="openPreview(file, previewModal)"
+                    >
+                      {{ file.name }}
+                    </button>
+                  </td>
+                  <td class="d-none d-md-table-cell small text-nowrap">
+                    {{ formatSize(file.size) }}
+                  </td>
+                  <td class="d-none d-md-table-cell small text-nowrap text-secondary">
+                    {{ formatDateTime(file.modified) }}
+                  </td>
+                  <td class="text-end">
+                    <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                      @if (pickMode()) {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-primary"
+                          [id]="'fm-choose-' + file.name"
+                          (click)="pick(file)"
+                        >
+                          Choose
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary"
+                        [id]="'fm-preview-' + file.name"
+                        (click)="openPreview(file, previewModal)"
+                      >
+                        Preview
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        [id]="'fm-rename-' + file.name"
+                        (click)="openRename(file, renameModal)"
+                      >
+                        Rename
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-danger"
+                        [id]="'fm-delete-' + file.name"
+                        (click)="openDelete(file, deleteModal)"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5" class="text-center text-secondary py-4">No files found.</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <ng-template #previewModal let-modal>
+    <div class="modal-header">
+      <h5 id="fm-preview-title" class="modal-title text-truncate">{{ previewFile()?.name }}</h5>
+      <button
+        type="button"
+        class="btn-close"
+        aria-label="Close"
+        (click)="modal.dismiss('close')"
+      ></button>
+    </div>
+    <div class="modal-body">
+      @if (previewFile(); as file) {
+        <div class="ratio ratio-4x3 bg-body-secondary rounded mb-3">
+          <div class="d-flex align-items-center justify-content-center">
+            <span class="display-6 fw-semibold text-secondary">{{ extension(file) }}</span>
+          </div>
+        </div>
+        <dl class="row small mb-0">
+          <dt class="col-4">Path</dt>
+          <dd class="col-8 text-break">{{ fileUrl(file) }}</dd>
+          <dt class="col-4">Size</dt>
+          <dd class="col-8">{{ formatSize(file.size) }}</dd>
+          <dt class="col-4">Modified</dt>
+          <dd class="col-8 mb-0">{{ formatDateTime(file.modified) }}</dd>
+        </dl>
+      }
+    </div>
+    <div class="modal-footer">
+      <button
+        id="fm-preview-copy"
+        type="button"
+        class="btn btn-outline-secondary"
+        (click)="copyUrl()"
+      >
+        Copy URL
+      </button>
+      @if (previewFile(); as file) {
+        <a class="btn btn-primary" [href]="fileUrl(file)" target="_blank" rel="noopener"
+          >Download</a
+        >
+      }
+    </div>
+  </ng-template>
+
+  <ng-template #uploadModal let-modal>
+    <div class="modal-header">
+      <h5 id="fm-upload-title" class="modal-title">Upload files</h5>
+      <button
+        type="button"
+        class="btn-close"
+        aria-label="Close"
+        (click)="modal.dismiss('close')"
+      ></button>
+    </div>
+    <div class="modal-body">
+      <input
+        #uploadInput
+        id="fm-upload-input"
+        type="file"
+        class="form-control"
+        multiple
+        accept=".jpg,.jpeg,.png,.pdf,.docx,.xlsx"
+        aria-label="Files to upload"
+        (change)="onUploadChange(uploadInput)"
+      />
+      <div class="form-text">JPG, PNG, PDF, DOCX, XLSX. Max 10 MB per file.</div>
+      @if (modalError(); as error) {
+        <div class="text-danger small mt-2">{{ error }}</div>
+      }
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-light" (click)="modal.dismiss('cancel')">Cancel</button>
+      <button
+        id="fm-upload-submit"
+        type="button"
+        class="btn btn-primary"
+        [disabled]="busy() || pendingUploads().length === 0"
+        (click)="uploadSelected(modal)"
+      >
+        Upload
+      </button>
+    </div>
+  </ng-template>
+
+  <ng-template #folderModal let-modal>
+    <div class="modal-header">
+      <h5 id="fm-folder-title" class="modal-title">New folder</h5>
+      <button
+        type="button"
+        class="btn-close"
+        aria-label="Close"
+        (click)="modal.dismiss('close')"
+      ></button>
+    </div>
+    <div class="modal-body">
+      <input
+        #folderInput
+        id="fm-folder-input"
+        type="text"
+        class="form-control"
+        placeholder="Folder name"
+        aria-label="Folder name"
+        maxlength="100"
+      />
+      @if (modalError(); as error) {
+        <div class="text-danger small mt-2">{{ error }}</div>
+      }
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-light" (click)="modal.dismiss('cancel')">Cancel</button>
+      <button
+        id="fm-folder-create"
+        type="button"
+        class="btn btn-primary"
+        [disabled]="busy()"
+        (click)="createFolder(folderInput.value, modal)"
+      >
+        Create
+      </button>
+    </div>
+  </ng-template>
+
+  <ng-template #renameModal let-modal>
+    <div class="modal-header">
+      <h5 id="fm-rename-title" class="modal-title">Rename file</h5>
+      <button
+        type="button"
+        class="btn-close"
+        aria-label="Close"
+        (click)="modal.dismiss('close')"
+      ></button>
+    </div>
+    <div class="modal-body">
+      <input
+        #renameInput
+        id="fm-rename-input"
+        type="text"
+        class="form-control"
+        aria-label="File name"
+        maxlength="255"
+        [value]="renameTarget()?.name ?? ''"
+      />
+      @if (modalError(); as error) {
+        <div class="text-danger small mt-2">{{ error }}</div>
+      }
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-light" (click)="modal.dismiss('cancel')">Cancel</button>
+      <button
+        id="fm-rename-save"
+        type="button"
+        class="btn btn-primary"
+        [disabled]="busy()"
+        (click)="renameFile(renameInput.value, modal)"
+      >
+        Save
+      </button>
+    </div>
+  </ng-template>
+
+  <ng-template #deleteModal let-modal>
+    <div class="modal-header">
+      <h5 id="fm-delete-title" class="modal-title">Delete files</h5>
+      <button
+        type="button"
+        class="btn-close"
+        aria-label="Close"
+        (click)="modal.dismiss('close')"
+      ></button>
+    </div>
+    <div class="modal-body">
+      <p class="mb-2">Files below will be deleted. This action cannot be undone.</p>
+      <ul class="small text-secondary mb-0">
+        @for (file of deleteTargets(); track file.name) {
+          <li class="text-break">{{ file.name }}</li>
+        }
+      </ul>
+      @if (modalError(); as error) {
+        <div class="text-danger small mt-2">{{ error }}</div>
+      }
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-light" (click)="modal.dismiss('cancel')">Cancel</button>
+      <button
+        id="fm-delete-confirm"
+        type="button"
+        class="btn btn-danger"
+        [disabled]="busy()"
+        (click)="confirmDelete(modal)"
+      >
+        Delete
+      </button>
+    </div>
+  </ng-template>
+</div>
